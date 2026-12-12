@@ -4,7 +4,7 @@ import { $, closeModal, dbAll, dbDel, dbGet, dbPut, escapeHtml, now, openDB, pic
 import { applyNickname, applyTheme, backFromApp, backFromChat, createNewContact, exitChatMode, getAllContacts, getCurrentReplyRate, getStatusCategories, getStatusPool, getTheme, normalizeContactStatus, openChat, openContactSettingsFromChatDirect, openPage, recordStatusWindow, renderContacts, renderMeBrief, saveContact } from './03-data.js';
 import { addAnni, addChoiceOpt, appendReplyMessages, autoResize, cascadeReadFromMe, clearQuoteReply, closeImgPreview, delAnni, deleteMsg, editAnni, jumpToMsg, onChatKeydown, openAnniversary, openChoice, pickQuoteId, pickReplyCount, previewImg, processChoiceQuestions, quoteReply, renderChatIncremental, renderChatMessages, replyCountRange, sendImageMessage, sendTextMessage, toggleChatMenu, triggerReply } from './04-chat.js';
 import { answerIncoming, backLetterDetail, backLetterList, composeLetterToCurrent, deleteCurrentLetter, ensureLetterDay, genLetterContent, makeCall, openLetterCompose, openLetterDetail, openLetterInbox, persistCallState, pushMissedCall, rejectIncoming, renderLetterList, restoreCallState, sendLetter, showIncomingCall, toggleCallMic, toggleCallMinimize } from './05-call-letter.js';
-import { addCard, addLibStickers, addMyStickers, applyCustomColor, applyPresetBg, applyPresetColor, backFromCardLib, backFromChatSearch, backFromContactSetting, backFromStickerLib, createCardGroup, csAddStatus, csDeleteContact, csEditMyNickname, csEditName, csResetBg, csSaveCallRate, csSaveProactive, csSaveReply, csSearchChat, csSearchChatRender, csSearchJump, csSetBgPos, csSetSplit, csToggleIncomingCall, csToggleLetter, csToggleProactive, csToggleStatusAuto, csUpdateAvatar, csUploadBg, deleteCard, deleteCardGroup, deleteLibSticker, deleteMySticker, deleteStatus, editCard, editCardGroup, editMyName, editStatus, filterCardLib, openBatchImport, openCardLib, openContactSetting, openContactSettingsList, openMyStickers, openStickerLib, quickAddMyStickers, renderThemeUI, resetBg, saveCustomCSS, sendStickerAndClose, setBgPos, setStatusCurrent, switchStkTab, toggleStatusHelp, toggleStickerPanel, updateMyAvatar, uploadBg, closeStickerPanel } from './06-ui.js';
+import { addCard, addLibStickers, addMyStickers, applyCustomColor, applyPresetBg, applyPresetColor, backFromCardLib, backFromChatSearch, backFromContactSetting, backFromStickerLib, createCardGroup, csAddStatus, csDeleteContact, csEditMyNickname, csEditName, csResetBg, csSaveCallRate, csSaveProactive, csSaveReply, csSearchChat, csSearchChatRender, csSearchJump, csSetBgPos, csSetSplit, csToggleIncomingCall, csToggleLetter, csToggleProactive, csToggleStatusAuto, csUpdateAvatar, csUploadBg, deleteCard, deleteCardGroup, deleteLibSticker, deleteMySticker, deleteStatus, editCard, editCardGroup, editMyName, editStatus, filterCardLib, openBatchImport, openCardLib, openContactSetting, openContactSettingsList, openMyStickers, openStickerLib, quickAddMyStickers, renderContactSetting, renderThemeUI, resetBg, saveCustomCSS, sendStickerAndClose, setBgPos, setStatusCurrent, switchStkTab, toggleStatusHelp, toggleStickerPanel, updateMyAvatar, uploadBg, closeStickerPanel } from './06-ui.js';
 import { applyDIYVariables, checkTodoReminders, clearHomeDecos, closeDecoEditor, closeDIY, closeDiyPage, closeTodoPanel, deleteHomeDeco, deleteTodo, doExport, doImport, editHeadCardName, openDecoEditor, openDiyPage, openHomeStickerUploader, openTodoEditor, pickDIYImage, pickHeadAvatar, previewDIYFontSize, promptTodoAdd, renderHomeAvatar, resetHeadAvatar, saveDIYFontSize, renderStorageStats, renderTodos, resetDIYAll, resetDIYItem, resetDIYSection, saveHomeFreeText, setDIYColor, setDiyMode, setDIYText, setHeadCardMode, setHeadCardName, toggleExportAll, toggleTodo, uploadHomeBanner, applyCustomCSS, clearBubbleCSS, clearCustomCSS, resetHomeBg, saveBubbleCSS, uploadHomeBg, uploadHomeSquareImg } from './07-diy-todo.js';
 import { addInspiration, deleteInspiration, editInspiration, ensureDailyMoods, initInspirationModule, initMoodModule, inspClearSearch, inspSearch, moodNextMonth, moodPrevMonth, openInspirationPage, openLoveMoodDay, openLoveMoodPage, openMoodDay, openMoodPage, pickMoodEmoji, pickMoodRole, renderLoveMoodCalendar, renderMoodDrawer, saveInspirationEdit, saveMyMood, switchMoodRole, toggleMoodDrawer } from './09-mood.js';
 import { clearDivineHistory, copyDivineResult, deleteDivineHistory, divineBackStep, divineConfirmSpread, divinePickKind, divineRestart, divineToInspiration, drawDivine, dvImgError, flipDivineCard, initDivineModule, openDivineCardMeaning, openDivineHistory, openDivinePage, selectDivineSpread, sendDivineToChat, sendDivineToContact, setDivineDrawMode, startDivineDraw, switchDivineType, toggleDivineMeaning, viewDivineHistory } from './10-divine.js';
@@ -14,6 +14,10 @@ import { checkPeriodReminders, openPeriodPage, periodAddPast, periodSaveSettings
 import { openReaderBook, openReaderNoteView, openReaderPage, readerBack, readerDeleteBook, readerNextPage, readerOpenNote, readerPickFile, readerPrevPage, renderReaderPage, renderReaderShelf } from './14-reader.js';
 import { initWalletModule, walletResume } from './15-wallet.js';
 import { bootEntry, forceHideEntryScreen, refreshLockSettingUI } from './16-entry.js';
+import { initBackgroundModule, notifyNewOther } from './17-background.js';
+import { csResetMyAvatar, csUpdateMyAvatar, refreshContactMyAvatarSwitch, toggleContactMyAvatar } from './18-my-avatar.js';
+import { openDailyPage, processDailyInteractions, publishDailyPost, refreshDailyFeed, renderDailyPage, setDailyMode, toggleDailyLike } from './19-daily.js';
+import { maybeShowGuide, startGuide } from './20-guide.js';
 
 export function enqueueTask(fn) {
   return new Promise((resolve, reject) => {
@@ -371,6 +375,8 @@ export async function runCatchUp(onlyCid) {
       c.messages.sort((a, b) => a.time - b.time);
 
       await saveContact(c);
+      // 本轮补出的对方消息（回复/主动消息/来信提示/未接来电）→ 系统通知（页面不在前台才真正弹出）
+      try { notifyNewOther(c, preReplyLen); } catch (e) {}
     } // end contacts loop
     return changed;
     } finally {
@@ -421,25 +427,41 @@ function isSleepingStatus(c) {
 }
 
 // 周期性检查（保持低频 60s；更重要的是用户打开页面/切页/回到前台时补算一次）
+let _periodicRunning = false;
+let _lastPeriodicAt = 0;
 async function periodicCheck() {
-  const changed = await runCatchUp();
-  if (changed) {
-    renderContacts();
-    if (state.currentContactId) renderChatIncremental(state.currentContactId, { animate: false });
+  if (_periodicRunning) return;
+  _periodicRunning = true;
+  _lastPeriodicAt = now();
+  try {
+    const changed = await runCatchUp();
+    if (changed) {
+      renderContacts();
+      if (state.currentContactId) renderChatIncremental(state.currentContactId, { animate: false });
+    }
+    // 联系人提醒到点触发（串行执行，避免和 runCatchUp 同时写联系人）
+    try { await enqueueTask(() => checkReminders(false)); } catch (e) { console.warn('提醒检查失败：', e); }
+    // 联系人的「一起听」邀请（同样串行，避免并发写联系人）
+    try { await enqueueTask(() => checkTogetherInvites()); } catch (e) { console.warn('一起听邀请检查失败：', e); }
+    // 经期提醒（每个周期 2 条；过期不补，仅在预约当天窗口内发送）
+    try { await enqueueTask(() => checkPeriodReminders()); } catch (e) { console.warn('经期提醒检查失败：', e); }
+    // 日常动态：结算到期互动 + 偶尔补出联系人动态
+    try { await refreshDailyFeed(); } catch (e) { console.warn('日常动态检查失败：', e); }
+  } finally {
+    _periodicRunning = false;
   }
-  // 联系人提醒到点触发（串行执行，避免和 runCatchUp 同时写联系人）
-  try { await enqueueTask(() => checkReminders(false)); } catch (e) { console.warn('提醒检查失败：', e); }
-  // 联系人的「一起听」邀请（同样串行，避免并发写联系人）
-  try { await enqueueTask(() => checkTogetherInvites()); } catch (e) { console.warn('一起听邀请检查失败：', e); }
-  // 经期提醒（每个周期 2 条；过期不补，仅在预约当天窗口内发送）
-  try { await enqueueTask(() => checkPeriodReminders()); } catch (e) { console.warn('经期提醒检查失败：', e); }
 }
+// 后台心跳（17-background 的 Worker 每 20 秒调用一次）：只在页面没有正常定时器时兜底
+window.__backgroundTick = () => {
+  if (now() - _lastPeriodicAt >= 55000) { periodicCheck().catch(() => {}); }
+};
 
 // ============ 初始化 ============
 async function initApp() {
   try {
     await openDB();
   } catch (e) {
+    window.__initFailed = true;
     forceHideEntryScreen();
     showModal('初始化失败', `<div style="font-size:14px;line-height:1.7;">IndexedDB 初始化失败：${escapeHtml(e.message)}</div>`);
     return;
@@ -447,6 +469,8 @@ async function initApp() {
   // 应用主题
   const theme = await getTheme();
   applyTheme(theme);
+  // 后台能力：静音保活 + 防息屏 + 系统通知（失败不阻塞启动）
+  try { await initBackgroundModule(); } catch (e) { console.warn('后台能力初始化失败：', e); }
   // 迁移修复：旧版联系人默认头像二次编码损坏，统一替换
   const _oldContacts = await dbAll('contacts');
   for (const _c of _oldContacts) {
@@ -469,9 +493,18 @@ async function initApp() {
   renderLetterList();
   renderThemeUI(theme);
   renderStorageStats();
-  renderGlobalStorage().catch(() => {});
+  try { await renderGlobalStorage(); } catch (e) { console.warn('存储统计失败：', e); }
+  try { await refreshContactMyAvatarSwitch(); } catch (e) {}
   // 恢复刷新前未结束的通话（失败不阻塞后续初始化）
   try { await restoreCallState(); } catch (e) { console.warn('恢复通话状态失败：', e); }
+  // 从系统通知点开：URL 带 chat 参数时直接进入对应聊天（并清理地址栏参数）
+  try {
+    const chatCid = new URLSearchParams(location.search).get('chat');
+    if (chatCid) {
+      await openChat(chatCid);
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
+  } catch (e) { console.warn('通知跳转聊天失败：', e); }
   // 手机端默认进入手机桌面页
   if (window.matchMedia('(max-width: 899px)').matches) openPage('page-home');
   // 底部导航点击（事件绑定式，兼容手机触屏；再次点击已激活的键 = 回手机桌面）
@@ -496,6 +529,7 @@ async function initApp() {
       try { await enqueueTask(() => checkTogetherInvites()); } catch (e) { console.warn('一起听邀请检查失败：', e); }
       try { await enqueueTask(() => checkPeriodReminders()); } catch (e) { console.warn('经期提醒检查失败：', e); }
       try { await walletResume(); } catch (e) { console.warn('红包补算失败：', e); }
+      try { await refreshDailyFeed(); } catch (e) { console.warn('日常动态检查失败：', e); }
       renderContacts();
       if (state.currentContactId) renderChatIncremental(state.currentContactId, { animate: false });
       // 切回前台时恢复未结束的通话（兜底，防止内存状态丢失）
@@ -515,6 +549,7 @@ async function initApp() {
     try { await enqueueTask(() => checkTogetherInvites()); } catch (e) { console.warn('一起听邀请检查失败：', e); }
     try { await enqueueTask(() => checkPeriodReminders()); } catch (e) { console.warn('经期提醒检查失败：', e); }
     try { await walletResume(); } catch (e) { console.warn('红包补算失败：', e); }
+    try { await refreshDailyFeed(); } catch (e) { console.warn('日常动态检查失败：', e); }
     renderContacts();
     if (state.currentContactId) renderChatIncremental(state.currentContactId, { animate: false });
   };
@@ -547,12 +582,15 @@ async function initApp() {
   // 钱包 + 红包（纯本地记账）
   initWalletModule();
   // 本地音乐模块（空盒子，等待用户导入）
-  initMusicModule();
+  try { await initMusicModule(); } catch (e) { console.warn('音乐模块初始化失败：', e); }
+  // 日常动态：首次补算（不足数据时不生成用户内容，只补联系人动态与到期互动）
+  try { await refreshDailyFeed(); } catch (e) { console.warn('日常动态初始化失败：', e); }
   // 每 30 秒检查待办提醒
   setInterval(checkTodoReminders, 30_000);
   setTimeout(checkTodoReminders, 2000);
-  // 进站动画 → 进站声明（未同意时）→ 锁屏（已开启时）
-  try { await bootEntry(); } catch (e) { console.warn('进站流程失败：', e); forceHideEntryScreen(); }
+  // 等待字体与首帧渲染，确保进站层收起时桌面首页已经完整可交互
+  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
 
 // ============ 手机桌面：左右滑动双页 ============
@@ -614,10 +652,21 @@ function setupPageScrollContainers() {
 window.addEventListener('DOMContentLoaded', () => {
   installSelectionGuards();
   setupPageScrollContainers();
-  initApp().catch(e => {
+  // 进站动画与初始化同时开始：动画负责等待，数据真正就绪后一次性丝滑收尾
+  const ready = initApp().catch(e => {
+    console.error(e);
+    window.__initFailed = true;
+    forceHideEntryScreen();
+    toast('初始化失败：' + (e && e.message ? e.message : '未知错误'));
+  });
+  bootEntry(ready).then(() => {
+    if (!window.__initFailed) {
+      setTimeout(() => { maybeShowGuide().catch(() => {}); }, 400);
+    }
+  }).catch(e => {
     console.error(e);
     forceHideEntryScreen();
-    toast('初始化失败：' + e.message);
+    toast('进站失败：' + (e && e.message ? e.message : '未知错误'));
   });
 });
 
@@ -798,6 +847,23 @@ window.updateMyAvatar = updateMyAvatar;
 window.uploadBg = uploadBg;
 window.uploadHomeBanner = uploadHomeBanner;
 window.uploadHomeBg = uploadHomeBg;
+// 按联系人「我的头像」
+window.renderChatMessages = renderChatMessages;
+window.renderContactSetting = renderContactSetting;
+window.toggleContactMyAvatar = toggleContactMyAvatar;
+window.csUpdateMyAvatar = csUpdateMyAvatar;
+window.csResetMyAvatar = csResetMyAvatar;
+window.refreshContactMyAvatarSwitch = refreshContactMyAvatarSwitch;
+// 日常动态
+window.openDailyPage = openDailyPage;
+window.renderDailyPage = renderDailyPage;
+window.setDailyMode = setDailyMode;
+window.publishDailyPost = publishDailyPost;
+window.toggleDailyLike = toggleDailyLike;
+window.processDailyInteractions = processDailyInteractions;
+// 新手引导
+window.maybeShowGuide = maybeShowGuide;
+window.startGuide = startGuide;
 window.uploadHomeSquareImg = uploadHomeSquareImg;
 window.resetHomeBg = resetHomeBg;
 window.saveBubbleCSS = saveBubbleCSS;

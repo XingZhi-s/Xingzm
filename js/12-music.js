@@ -2,6 +2,7 @@
 import { DEFAULT_AVATAR, state, uid } from './01-state.js';
 import { $, closeModal, confirmDialog, dbDel, dbGet, dbPut, escapeHtml, now, pick, randInt, showModal, toast } from './02-core.js';
 import { backFromApp, getAllContacts, getContact, getStatusCategories, getStatusPool, openPage, saveContact } from './03-data.js';
+import { notifyNewOther } from './17-background.js';
 import { cascadeReadFromMe, computeReadPlan, renderChatIncremental, renderChatMessages } from './04-chat.js';
 
 /* ============ 本地音乐（纯本地文件，空盒子形态） ============
@@ -479,6 +480,7 @@ export async function checkTogetherInvites() {
   const track = pick(_index);
   const ts = now();
   c.messages = c.messages || [];
+  const fromLen = c.messages.length;
   c.messages.push({
     id: uid(), from: 'other', type: 'musicInvite', content: '', time: ts,
     replyTo: null, snapshot: null, read: false, readAt: 0, replyAt: 0, replied: true,
@@ -486,6 +488,7 @@ export async function checkTogetherInvites() {
   });
   c.unread = (c.unread || 0) + 1;
   await saveContact(c);
+  try { notifyNewOther(c, fromLen); } catch (e) {}
   if (state.currentContactId === c.id) renderChatMessages(c.id, true);
   toast(`${c.name}想和你一起听《${track.name}》`);
   return true;

@@ -4,6 +4,7 @@ import { $, closeModal, confirmDialog, dbGet, dbPut, escapeHtml, formatTime, now
 import { getContact, renderContacts, saveContact } from './03-data.js';
 import { openAnniversary, openChoice, renderChatMessages } from './04-chat.js';
 import { composeLetterToCurrent, makeCall } from './05-call-letter.js';
+import { notifyNewOther } from './17-background.js';
 
 /* ============ 聊天工具抽屉（数组驱动，第一项固定为「提醒」） ============ */
 const CHAT_TOOLS = [
@@ -200,10 +201,12 @@ export async function checkReminders(missed = false) {
         read: true, readAt: t, replyAt: 0, replied: true
       };
       c.messages = c.messages || [];
+      const fromLen = c.messages.length;
       c.messages.push(msg);
       // 提醒卡片始终带未读标记（打开该会话后按既有逻辑清零）
       c.unread = (c.unread || 0) + 1;
       await saveContact(c);
+      try { notifyNewOther(c, fromLen); } catch (e) {}
       items.forEach(r => advanceReminder(r, t));
       fired = true;
     }

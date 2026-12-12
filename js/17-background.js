@@ -1,0 +1,477 @@
+// 后台能力：静音保活 + 屏幕常亮 + 系统级消息通知
+// 依赖：02-core.js
+import { dbGet, dbPut, toast } from './02-core.js';
+
+/* ============ 一、静音保活 ============
+   用「全零采样 WAV」循环播放，尽量拖住后台页面；首次用户交互后才起播。
+   音乐模块正在播放时不另起一路，避免抢播。 */
+
+const NOTIFY_KEY = 'notify_enabled_v1';
+const KEEPALIVE_KEY = 'keepalive_enabled_v1';
+const NOTIFY_MIN_GAP = 8000;     // 两次系统通知的最小间隔
+const NOTIFY_MERGE_DELAY = 1200; // 首批消息到达后的合并窗口
+
+let _enabled = false;
+let _keepEnabled = true;         // 后台保活开关（默认开启）
+let _gestureDone = false;
+let _keepAudio = null;
+let _keepUrl = null;
+let _silentBlob = null;
+let _pending = new Map();        // cid -> { name, items:[{id,kind,text}] }
+let _flushTimer = null;
+let _lastNotifyAt = 0;
+let _swReg = null;
+let _swPromise = null;
+let _lastMethod = '';
+let _lastError = '';
+let _lastBatch = [];
+let _notifySeq = 0;
+
+let _wakeLock = null;
+let _wakeRequesting = false;
+let _heartbeat = null;
+
+function buildSilentWav() {
+  const sampleRate = 8000;
+  const seconds = 0.5;
+  const samples = Math.floor(sampleRate * seconds);
+  const dataSize = samples * 2;
+  const buf = new ArrayBuffer(44 + dataSize);
+  const dv = new DataView(buf);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) dv.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  dv.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true);
+  dv.setUint16(22, 1, true);
+  dv.setUint32(24, sampleRate, true);
+  dv.setUint32(28, sampleRate * 2, true);
+  dv.setUint16(32, 2, true);
+  dv.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  dv.setUint32(40, dataSize, true);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+function musicElement() { return document.getElementById('music-audio'); }
+function musicPlaying() {
+  const a = musicElement();
+  return !!(a && !a.paused && !a.ended && a.readyState > 0);
+}
+function ensureKeepAudio() {
+  if (_keepAudio) return _keepAudio;
+  try {
+    _silentBlob = buildSilentWav();
+    _keepUrl = URL.createObjectURL(_silentBlob);
+    const a = new Audio(_keepUrl);
+    a.loop = true;
+    a.volume = 1;      // 不使用 muted：采样本身全零，音量不为 0 更利于后台保活
+    a.preload = 'auto';
+    a.setAttribute('playsinline', '');
+    a.addEventListener('error', () => {});
+    _keepAudio = a;
+    return a;
+  } catch (e) {
+    return null;
+  }
+}
+async function startKeepAlive() {
+  if (!_keepEnabled || !_gestureDone) return;
+  if (musicPlaying()) return;
+  const a = ensureKeepAudio();
+  if (!a || !a.paused) return;
+  try { await a.play(); } catch (e) { /* 浏览器仍要求交互时静默失败，下次再试 */ }
+}
+function stopKeepAlive() {
+  if (_keepAudio && !_keepAudio.paused) { try { _keepAudio.pause(); } catch (e) {} }
+}
+function releaseKeepAlive() {
+  if (_keepAudio) {
+    try { _keepAudio.pause(); } catch (e) {}
+    try { _keepAudio.removeAttribute('src'); _keepAudio.load(); } catch (e) {}
+  }
+  if (_keepUrl) { try { URL.revokeObjectURL(_keepUrl); } catch (e) {} }
+  _keepAudio = null;
+  _keepUrl = null;
+  _silentBlob = null;
+}
+function renderKeepAliveState() {
+  const el = document.getElementById('keepalive-switch');
+  if (!el) return;
+  el.classList.toggle('on', _keepEnabled);
+  el.setAttribute('aria-checked', _keepEnabled ? 'true' : 'false');
+}
+async function toggleKeepAlive() {
+  _keepEnabled = !_keepEnabled;
+  renderKeepAliveState();
+  try { await dbPut('meta', { k: KEEPALIVE_KEY, enabled: _keepEnabled }); } catch (e) {}
+  if (_keepEnabled) {
+    startKeepAlive();
+    requestWakeLock();
+    toast('已开启后台保活');
+  } else {
+    releaseKeepAlive();
+    releaseWakeLock();
+    if (_heartbeat) { try { _heartbeat.terminate(); } catch (e) {} _heartbeat = null; }
+    toast('已关闭后台保活');
+  }
+  if (_keepEnabled) startHeartbeat();
+}
+function onFirstGesture() {
+  if (_gestureDone) return;
+  _gestureDone = true;
+  document.removeEventListener('pointerdown', onFirstGesture, true);
+  document.removeEventListener('keydown', onFirstGesture, true);
+  document.removeEventListener('click', onFirstGesture, true);
+  startKeepAlive();
+  requestWakeLock();
+}
+function bindMusicMutex() {
+  const m = musicElement();
+  if (!m || m.__kaBound) return;
+  m.__kaBound = true;
+  m.addEventListener('play', stopKeepAlive);
+  m.addEventListener('pause', () => { if (!musicPlaying()) startKeepAlive(); });
+  m.addEventListener('ended', () => { startKeepAlive(); });
+}
+
+/* ============ 二、防息屏（Screen Wake Lock） ============ */
+async function requestWakeLock() {
+  if (!_keepEnabled) return;
+  if (_wakeRequesting || _wakeLock) return;
+  if (!('wakeLock' in navigator) || typeof navigator.wakeLock.request !== 'function') return;
+  if (document.visibilityState !== 'visible') return;
+  _wakeRequesting = true;
+  try {
+    _wakeLock = await navigator.wakeLock.request('screen');
+    _wakeLock.addEventListener('release', () => { _wakeLock = null; });
+  } catch (e) {
+    _wakeLock = null;
+  } finally {
+    _wakeRequesting = false;
+  }
+}
+function releaseWakeLock() {
+  if (_wakeLock) {
+    try { _wakeLock.release(); } catch (e) {}
+    _wakeLock = null;
+  }
+}
+
+/* ============ 三、后台心跳 ============
+   用 Worker 定时器降低主线程被冻结/节流的影响；真正到点仍由页面补算函数兜底。 */
+function startHeartbeat() {
+  if (_heartbeat) return;
+  try {
+    const src = 'let n=0;setInterval(()=>{n++;postMessage(n)},20000);';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    _heartbeat = new Worker(url);
+    _heartbeat.onmessage = () => {
+      if (typeof window.__backgroundTick === 'function') {
+        try { window.__backgroundTick(); } catch (e) {}
+      }
+    };
+  } catch (e) { _heartbeat = null; }
+}
+
+/* ============ 四、系统级消息通知 ============ */
+const KIND_LABEL = {
+  sticker: '[表情]', image: '[图片]', redpacket: '[红包]',
+  transfer: '[转账]', letter: '[信件]', choice: '[选择回复]', daily: '[动态互动]'
+};
+function truncate(s, n) {
+  const str = String(s || '').replace(/\s+/g, ' ').trim();
+  return str.length > n ? str.slice(0, n) + '…' : str;
+}
+function notifySupported() {
+  return typeof window !== 'undefined' && 'Notification' in window;
+}
+function permissionGranted() {
+  return notifySupported() && Notification.permission === 'granted';
+}
+function pageIsActive() {
+  try { return !document.hidden && document.hasFocus(); } catch (e) { return document.visibilityState === 'visible'; }
+}
+function ensureSW() {
+  if (_swReg) return Promise.resolve(_swReg);
+  if (_swPromise) return _swPromise;
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return Promise.resolve(null);
+  _swPromise = (async () => {
+    try {
+      const url = new URL('./sw.js', location.href).href;
+      const reg = await navigator.serviceWorker.register(url, { scope: './' });
+      await navigator.serviceWorker.ready;
+      _swReg = reg;
+      return reg;
+    } catch (e) {
+      _lastError = 'Service Worker 注册失败：' + (e && e.message ? e.message : e);
+      console.warn(_lastError);
+      return null;
+    } finally {
+      _swPromise = null;
+    }
+  })();
+  return _swPromise;
+}
+function focusWindow() {
+  try { window.focus(); } catch (e) {}
+}
+function openChatById(cid) {
+  if (!cid) return;
+  try { if (typeof window.openChat === 'function') window.openChat(cid); } catch (e) { console.warn('打开聊天失败：', e); }
+}
+// 优先 Service Worker（安卓 Chrome 必需），不可用时退回页面 Notification
+async function showSystemNotification(title, options) {
+  const opt = options || {};
+  if (!permissionGranted()) throw new Error('未获得通知权限');
+  const cid = opt.cid || '';
+  const reg = await ensureSW();
+  if (reg && typeof reg.showNotification === 'function') {
+    await reg.showNotification(title, {
+      body: opt.body || '',
+      tag: opt.tag || 'star-new-msg',
+      renotify: !!opt.renotify,
+      data: { cid, kind: opt.kind || 'msg' },
+      silent: false
+    });
+    return 'sw';
+  }
+  if (typeof Notification === 'function') {
+    const n = new Notification(title, { body: opt.body || '', tag: opt.tag || 'star-new-msg' });
+    n.onclick = () => { focusWindow(); openChatById(cid); try { n.close(); } catch (e) {} };
+    return 'page';
+  }
+  throw new Error('当前环境不支持系统通知');
+}
+async function notifyTest() {
+  try {
+    const method = await showSystemNotification('通知已开启', {
+      body: '有新消息时会在系统通知栏提醒你', tag: 'star-notify-test', cid: ''
+    });
+    _lastMethod = method;
+    _lastError = '';
+    toast(method === 'sw' ? '测试通知已发送（Service Worker）' : '测试通知已发送');
+  } catch (e) {
+    _lastError = '测试通知失败：' + (e && e.message ? e.message : e);
+    console.warn(_lastError);
+    toast('测试通知发送失败：' + (e && e.message ? e.message : '未知错误'));
+  }
+}
+function renderNotifyState() {
+  const el = document.getElementById('notify-switch');
+  if (!el) return;
+  const on = _enabled && permissionGranted();
+  el.classList.toggle('on', on);
+  el.setAttribute('aria-checked', on ? 'true' : 'false');
+}
+function clearPending() {
+  _pending.clear();
+  if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
+}
+async function toggleNotify() {
+  if (!window.isSecureContext) {
+    toast('系统通知需要 https 或 localhost 打开，当前环境无法发送');
+    return;
+  }
+  if (!notifySupported()) { toast('当前浏览器不支持系统通知'); return; }
+  if (_enabled) {
+    _enabled = false;
+    clearPending();
+    try { await dbPut('meta', { k: NOTIFY_KEY, enabled: false }); } catch (e) {}
+    renderNotifyState();
+    toast('已关闭消息通知');
+    return;
+  }
+  let perm = Notification.permission;
+  if (perm === 'default') {
+    try { perm = await Notification.requestPermission(); } catch (e) {
+      _lastError = '权限申请失败：' + (e && e.message ? e.message : e);
+      perm = 'denied';
+    }
+  }
+  if (perm !== 'granted') {
+    renderNotifyState();
+    toast(perm === 'denied'
+      ? '通知已被浏览器拒绝，请在地址栏站点设置中允许通知后重试'
+      : '未获得通知权限');
+    return;
+  }
+  _enabled = true;
+  try { await dbPut('meta', { k: NOTIFY_KEY, enabled: true }); } catch (e) {}
+  renderNotifyState();
+  toast('已开启消息通知');
+  notifyTest();
+}
+function previewOf(it) {
+  if (!it) return '[新消息]';
+  if (it.text) return truncate(it.text, 24);
+  return KIND_LABEL[it.kind] || '[新消息]';
+}
+function buildNotifyBatch(entries) {
+  const batch = [];
+  for (const [cid, rec] of entries) {
+    if (!cid) continue;
+    for (const it of rec.items) {
+      _notifySeq++;
+      batch.push({
+        title: rec.name || '新消息',
+        body: previewOf(it),
+        tag: `star-msg-${cid}-${it.id || _notifySeq}`,
+        cid,
+        kind: 'msg'
+      });
+    }
+  }
+  return batch;
+}
+function scheduleFlush(delay) {
+  if (_flushTimer) clearTimeout(_flushTimer);
+  const wait = Math.max(delay, _lastNotifyAt + NOTIFY_MIN_GAP - Date.now(), 0);
+  _flushTimer = setTimeout(flushNotifications, wait);
+}
+async function flushNotifications() {
+  _flushTimer = null;
+  const entries = Array.from(_pending.entries());
+  _pending.clear();
+  if (!entries.length) return;
+  // 页面回到前台或中途关闭：积压直接丢弃，不补发
+  if (!_enabled || !permissionGranted() || pageIsActive()) return;
+  const batch = buildNotifyBatch(entries);
+  if (!batch.length) return;
+  _lastNotifyAt = Date.now();
+  _lastBatch = [];
+  for (const item of batch) {
+    try {
+      const method = await showSystemNotification(item.title, {
+        body: truncate(item.body, 60),
+        tag: item.tag,
+        renotify: true,
+        cid: item.cid,
+        kind: item.kind
+      });
+      _lastMethod = method;
+      _lastError = '';
+      _lastBatch.push({ title: item.title, body: truncate(item.body, 60), tag: item.tag, cid: item.cid, kind: item.kind });
+    } catch (e) {
+      _lastError = '通知发送失败：' + (e && e.message ? e.message : e);
+      console.warn(_lastError, e);
+      break;
+    }
+  }
+}
+// 各消息生成点调用：只上报「到达了什么」，是否真正发通知由本模块统一判定
+function pushIncoming(cid, name, items) {
+  if (!_enabled || !permissionGranted()) return;
+  if (pageIsActive()) return;
+  if (!cid || !Array.isArray(items) || !items.length) return;
+  const rec = _pending.get(cid) || { name: name || '联系人', items: [] };
+  if (name) rec.name = name;
+  const seen = new Set(rec.items.map(x => x.id).filter(Boolean));
+  for (const it of items) {
+    if (!it) continue;
+    if (it.id && seen.has(it.id)) continue;
+    if (it.id) seen.add(it.id);
+    rec.items.push({ id: it.id || '', kind: it.kind || 'text', text: it.text || '' });
+  }
+  _pending.set(cid, rec);
+  scheduleFlush(NOTIFY_MERGE_DELAY);
+}
+// 从联系人消息数组里取出新生成的对方消息并上报通知
+export function notifyNewOther(c, startIndex) {
+  if (!c || !Array.isArray(c.messages)) return;
+  const fresh = c.messages.slice(Math.max(0, startIndex || 0)).filter(m => m && m.from === 'other');
+  if (!fresh.length) return;
+  const items = fresh.map(m => {
+    let text = '';
+    if (m.type === 'text') text = m.content || '';
+    else if (m.type === 'reminder') text = (m.reminder && m.reminder.text) || m.content || '提醒';
+    else if (m.type === 'musicInvite') text = '一起听邀请';
+    if (!text && m.type) text = KIND_LABEL[m.type] || '';
+    return { id: m.id, kind: m.type || 'text', text };
+  });
+  pushIncoming(c.id, c.name, items);
+}
+// 动态互动等非聊天事件的通知入口
+export function notifyInteraction(name, text, cid = '') {
+  pushIncoming(cid || ('daily-' + name), name || '动态互动', [{ id: '', kind: 'text', text }]);
+}
+
+/* ============ 五、初始化 ============ */
+export async function initBackgroundModule() {
+  let stored = false;
+  try {
+    const r = await dbGet('meta', NOTIFY_KEY);
+    if (r) { _enabled = !!r.enabled; stored = true; }
+  } catch (e) {}
+  // 首次使用：浏览器已授权就默认开启；用户主动关过（有记录）则尊重记录
+  if (!stored && permissionGranted()) {
+    _enabled = true;
+    try { await dbPut('meta', { k: NOTIFY_KEY, enabled: true }); } catch (e) {}
+  }
+  try {
+    const k = await dbGet('meta', KEEPALIVE_KEY);
+    _keepEnabled = !(k && k.enabled === false);
+  } catch (e) { _keepEnabled = true; }
+  renderNotifyState();
+  renderKeepAliveState();
+  bindMusicMutex();
+  startHeartbeat();
+  // 页面可见时先尝试申请一次；失败由后续交互/可见性变化重试
+  requestWakeLock();
+  document.addEventListener('pointerdown', onFirstGesture, { capture: true });
+  document.addEventListener('keydown', onFirstGesture, { capture: true });
+  document.addEventListener('click', onFirstGesture, { capture: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      startKeepAlive();
+      requestWakeLock();
+    }
+  });
+  window.addEventListener('focus', () => { startKeepAlive(); requestWakeLock(); });
+  window.addEventListener('pagehide', () => { releaseWakeLock(); });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      const d = e.data || {};
+      if (d.type === 'star-open-chat' && d.cid) {
+        focusWindow();
+        openChatById(d.cid);
+      }
+    });
+  }
+  if (_enabled && permissionGranted()) ensureSW();
+
+  window.toggleNotify = toggleNotify;
+  window.renderNotifyState = renderNotifyState;
+  window.toggleKeepAlive = toggleKeepAlive;
+  window.renderKeepAliveState = renderKeepAliveState;
+  window.renderBackgroundStates = () => { renderNotifyState(); renderKeepAliveState(); };
+  window.__notifyIncoming = pushIncoming;
+  window.__notifyInteraction = notifyInteraction;
+  window.__notifyActive = () => _enabled && permissionGranted();
+  window.__notifyTest = notifyTest;
+  window.__backgroundState = () => ({
+    notify: _enabled,
+    permission: notifySupported() ? Notification.permission : 'unsupported',
+    secure: !!window.isSecureContext,
+    keepAlive: _keepEnabled,
+    audioPlaying: !!(_keepAudio && !_keepAudio.paused),
+    wakeLock: !!_wakeLock,
+    heartbeat: !!_heartbeat
+  });
+  window.__notifyDebug = () => ({
+    enabled: _enabled,
+    pending: _pending.size,
+    lastNotifyAt: _lastNotifyAt,
+    permission: notifySupported() ? Notification.permission : 'unsupported',
+    secure: !!window.isSecureContext,
+    swActive: !!(_swReg && _swReg.active),
+    method: _lastMethod,
+    lastError: _lastError,
+    pageActive: pageIsActive(),
+    lastBatch: _lastBatch
+  });
+}

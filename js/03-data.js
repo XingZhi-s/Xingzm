@@ -297,7 +297,7 @@ export async function renderMeBrief() {
 // A25：保留底部导航的一级页（其余页面隐藏导航；一级页不加顶部返回键）
 const NAV_KEEP_PAGES = ['page-home', 'page-love', 'page-letter', 'page-me', 'page-setting'];
 // 七个伪应用：记录「点开之前的那一页」，返回时回到来源
-const PSEUDO_APP_PAGES = ['page-mood', 'page-inspiration', 'page-divine', 'page-reader', 'page-music', 'page-diy', 'page-period', 'page-notice'];
+const PSEUDO_APP_PAGES = ['page-mood', 'page-inspiration', 'page-divine', 'page-reader', 'page-music', 'page-diy', 'page-period', 'page-notice', 'page-daily'];
 
 export function openPage(id, pushPrev=false) {
   const prevId = state.lastPage;
@@ -323,7 +323,10 @@ export function openPage(id, pushPrev=false) {
   if (id === 'page-me') {
     renderMeBrief();
     if (window.refreshLockSettingUI) window.refreshLockSettingUI();
+    if (window.refreshContactMyAvatarSwitch) window.refreshContactMyAvatarSwitch();
+    if (window.renderBackgroundStates) window.renderBackgroundStates();
   }
+  if (id === 'page-daily' && window.renderDailyPage) window.renderDailyPage();
   if (id === 'page-letter') renderLetterList();
   if (id === 'page-setting') {
     renderThemeUI(getThemeSync());

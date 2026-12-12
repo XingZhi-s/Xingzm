@@ -3,6 +3,7 @@ import { state, uid } from './01-state.js';
 import { $, dbGet, dbPut, escapeHtml, now, toast } from './02-core.js';
 import { getAllContacts, getStatusPool, openPage, renderContacts, saveContact } from './03-data.js';
 import { renderChatMessages } from './04-chat.js';
+import { notifyNewOther } from './17-background.js';
 
 /* ============ 经期记录（纯离线伪应用） ============
    数据存 meta store 单键 period_record_v1：
@@ -188,9 +189,11 @@ export async function checkPeriodReminders() {
           read: true, readAt: at, replyAt: 0, replied: true
         };
         c.messages = c.messages || [];
+        const fromLen = c.messages.length;
         c.messages.push(msg);
         c.unread = (c.unread || 0) + 1;
         await saveContact(c);
+        try { notifyNewOther(c, fromLen); } catch (e) {}
         p.sent.push(key);
         if (p.sent.length > 60) p.sent = p.sent.slice(-60);
         changed = true;

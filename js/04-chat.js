@@ -1,7 +1,9 @@
 // 依赖：03-data.js
 import { DEFAULT_AVATAR, state, uid } from './01-state.js';
-import { $, closeModal, compressImage, confirmDialog, countdownAnniversary, escapeHtml, formatTime, inputDialog, now, pick, randInt, showModal, toast } from './02-core.js';
+import { $, closeModal, compressImageWebp, confirmDialog, countdownAnniversary, escapeHtml, formatTime, inputDialog, now, pick, randInt, showModal, toast } from './02-core.js';
 import { applyNickname, getContact, getCurrentReplyRate, getMe, getReplyRateOf, getStatusCategories, getStatusPool, renderContacts, saveContact } from './03-data.js';
+import { notifyNewOther } from './17-background.js';
+import { getEffectiveMyAvatar } from './18-my-avatar.js';
 
 // 给联系人c的消息做级联已读：把最新一条"我发出的消息"及其之前所有我发出的都标已读
 export function cascadeReadFromMe(cc, upToMsgId) {
@@ -34,7 +36,9 @@ export async function renderChatMessages(contactId, scrollToBottom=false) {
   const showCount = Math.min(msgs.length, lmState.pageSize);
   const slice = msgs.slice(msgs.length - showCount);
   const contactName = c.name;
-  const myAvatar = (me && me.avatar) ? me.avatar : DEFAULT_AVATAR;
+  const globalAvatar = (me && me.avatar) ? me.avatar : DEFAULT_AVATAR;
+  let myAvatar = globalAvatar;
+  try { myAvatar = await getEffectiveMyAvatar(contactId, globalAvatar); } catch (e) {}
   const otherAvatar = c.avatar || DEFAULT_AVATAR;
   const html = slice.map(m => renderMsg(m, contactId, contactName, msgs, myAvatar, otherAvatar, state._animMsgId)).join('');
   // 输入中提示（对方正在输入）：typing-dots 包裹在真实的对方气泡里
@@ -85,7 +89,9 @@ export async function renderChatIncremental(contactId, opts = {}) {
   const showCount = Math.min(msgs.length, lmState.pageSize);
   const slice = msgs.slice(msgs.length - showCount);
   const contactName = c.name;
-  const myAvatar = (me && me.avatar) ? me.avatar : DEFAULT_AVATAR;
+  const globalAvatar = (me && me.avatar) ? me.avatar : DEFAULT_AVATAR;
+  let myAvatar = globalAvatar;
+  try { myAvatar = await getEffectiveMyAvatar(contactId, globalAvatar); } catch (e) {}
   const otherAvatar = c.avatar || DEFAULT_AVATAR;
 
   // 记录视口锚点，插入后补偿滚动，避免内容跳动
@@ -530,7 +536,7 @@ export async function sendImageMessage(input) {
   const file = input.files[0];
   input.value = '';
   try {
-    const data = await compressImage(file);
+    const data = await compressImageWebp(file);
     await sendMessageCore({ type:'image', content:data, replyTo: null });
   } catch (e) { toast('图片处理失败'); }
 }
@@ -607,8 +613,10 @@ export async function appendReplyMessages(c, anchor, count, atTime) {
 // 触发 N 条回复（兼容旧入口）
 export async function emitRoundReplies(cid, baseMsg, count) {
   const cc = await getContact(cid); if (!cc) return;
+  const fromLen = (cc.messages || []).length;
   const sent = await appendReplyMessages(cc, baseMsg, count, now());
   await saveContact(cc);
+  try { notifyNewOther(cc, fromLen); } catch (e) {}
   if (state.currentContactId === cid) renderChatIncremental(cid);
   else if (sent) { cc.unread = (cc.unread || 0) + sent; await saveContact(cc); }
   renderContacts();
@@ -654,11 +662,13 @@ function scheduleJudgement(cid, key, msgIds, judgement, readAt, replyAt, replyCo
       if (grp.some(m => m.replyDone)) { state.chatTypingState[cid] = false; return; }
       cascadeReadFromMe(cc, msgIds[msgIds.length - 1]);
       const anchor = cc.messages.find(x => x.id === msgIds[msgIds.length - 1]) || cc.messages[cc.messages.length - 1];
+      const fromLen = (cc.messages || []).length;
       const sent = await appendReplyMessages(cc, anchor, replyCount, replyAt);
       for (const m of grp) { m.replied = true; m.replyDone = true; }
       state.chatTypingState[cid] = false;
       if (state.currentContactId === cid) { await saveContact(cc); renderChatIncremental(cid); }
       else { cc.unread = (cc.unread || 0) + sent; await saveContact(cc); }
+      try { notifyNewOther(cc, fromLen); } catch (e) {}
       renderContacts();
     };
     if (typeof window.__enqueueTask === 'function') window.__enqueueTask(task); else task();
@@ -827,10 +837,12 @@ export function armChoiceResultTimer(c, qMsg, replyAt) {
       if (!cc) return;
       const q = cc.messages.find(x => x.id === qMsg.id);
       if (!q) return;
+      const fromLen = (cc.messages || []).length;
       const sent = resolveChoiceQuestion(cc, q, q.choiceReplyAt || at);
       if (!sent) return;
       if (state.currentContactId !== cid) cc.unread = (cc.unread || 0) + sent;
       await saveContact(cc);
+      try { notifyNewOther(cc, fromLen); } catch (e) {}
       if (state.currentContactId === cid) renderChatIncremental(cid);
       renderContacts();
     };

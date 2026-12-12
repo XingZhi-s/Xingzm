@@ -1,9 +1,10 @@
 // 依赖：04-chat.js
 import { DEFAULT_AVATAR, PRESET_BGS, PRESET_COLORS, state, uid } from './01-state.js';
-import { $, closeModal, compressImage, confirmDialog, escapeHtml, formatTime, inputDialog, now, randInt, showModal, toast } from './02-core.js';
+import { $, closeModal, compressImage, compressSticker, confirmDialog, escapeHtml, formatTime, inputDialog, now, randInt, showModal, toast } from './02-core.js';
 import { applyChatBg, deleteContact, getAllContacts, getContact, getMe, getStatusCategories, getStatusPool, getTheme, normalizeContactStatus, openChat, openPage, rateColor, recordStatusWindow, renderContacts, renderMeBrief, saveContact, saveMe, saveStatusCategories, saveStatusPool, saveTheme } from './03-data.js';
 import { renderChatMessages, sendStickerMessage } from './04-chat.js';
 import { runCatchUp } from './08-main.js';
+import { getContactMyAvatarEnabled, getMyAvatarFor } from './18-my-avatar.js';
 
 // ============ ME 页功能 ============
 export async function updateMyAvatar(input) {
@@ -59,7 +60,7 @@ export async function addMyStickers(input) {
   let added = 0, dup = 0;
   for (const f of files) {
     try {
-      const d = await compressImage(f, 800, 0.85);
+      const d = await compressSticker(f);
       if (existSet.has(d)) { dup++; continue; }
       m.stickers.push({ id: uid(), name:'', data: d });
       existSet.add(d);
@@ -162,6 +163,11 @@ export async function renderContactSetting(id) {
   const box = $('cs-content'); if (!box) return;
   const bgPos = (c.settings && c.settings.chatBgPos) || 'center';
   const cats = await getStatusCategories();
+  // 「我的头像」按联系人设置：仅在总开关开启时显示
+  const myAvatarEnabled = await getContactMyAvatarEnabled();
+  const meProfile = await getMe();
+  const perContactMyAvatar = myAvatarEnabled ? await getMyAvatarFor(id) : '';
+  const shownMyAvatar = perContactMyAvatar || (meProfile && meProfile.avatar) || DEFAULT_AVATAR;
   // A18/A26：当前生效状态以 statusId 为准（兼容旧 status 名）
   const currentSid = (c.statusId && pool.some(s => s.id === c.statusId))
     ? c.statusId : (pool.find(s => s.name === c.status)?.id);
@@ -226,6 +232,23 @@ export async function renderContactSetting(id) {
         </div>
       </div>
     </div>
+
+    ${myAvatarEnabled ? `
+    <div class="cs-section">
+      <div class="section-title"><svg class="i i-sm" style="margin-right:4px;"><use href="#icon-user"/></svg> 我的头像（${escapeHtml(c.name)}看到的）</div>
+      <div class="cs-card">
+        <div class="cs-row">
+          <span class="cs-label">我在这个聊天里的头像</span>
+          <span class="cs-value" style="display:flex;justify-content:flex-end;gap:8px;align-items:center;flex-wrap:wrap;">
+            <img class="avatar" style="width:44px;height:44px;" src="${escapeHtml(shownMyAvatar)}" alt="">
+            <button class="btn btn-ghost" style="min-height:36px;padding:6px 12px;" onclick="document.getElementById('cs-my-avatar-file').click()">更换</button>
+            <input type="file" accept="image/*" id="cs-my-avatar-file" class="hide" onchange="csUpdateMyAvatar(this)">
+            <button class="btn-outline btn" style="min-height:36px;padding:6px 12px;" onclick="csResetMyAvatar()">恢复默认</button>
+          </span>
+        </div>
+        <div class="cs-hint">仅影响 ${escapeHtml(c.name)} 的聊天里我发出的消息头像，不影响其他联系人和全局头像。</div>
+      </div>
+    </div>` : ''}
 
     <div class="cs-search-bar">
       <svg class="i i-sm" style="stroke:var(--text-secondary);"><use href="#icon-search"/></svg>
@@ -993,7 +1016,7 @@ export async function addLibStickers(input) {
     const ex = new Set(m.stickers.map(s => s.data));
     for (const f of files) {
       try {
-        const d = await compressImage(f, 800, 0.85);
+        const d = await compressSticker(f);
         if (ex.has(d)) { dup++; continue; }
         m.stickers.push({ id: uid(), name:'', data:d });
         ex.add(d); added++;
@@ -1006,7 +1029,7 @@ export async function addLibStickers(input) {
     const ex = new Set(c.stickers.map(s => s.data));
     for (const f of files) {
       try {
-        const d = await compressImage(f, 800, 0.85);
+        const d = await compressSticker(f);
         if (ex.has(d)) { dup++; continue; }
         c.stickers.push({ id: uid(), name:'', data:d });
         ex.add(d); added++;
