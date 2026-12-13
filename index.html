@@ -2069,13 +2069,69 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
 .daily-thread-line { font-size:12px; line-height:1.55; color:var(--text-primary); padding-left:28px; position:relative; word-break:break-word; }
 .daily-thread-line .daily-c-time { display:block; }
 .daily-empty { padding:44px 20px; }
+.daily-head-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+.daily-me-btn { width:34px; height:34px; min-width:34px; min-height:34px; padding:0; border-radius:50%; background:var(--theme-light); overflow:hidden; }
+.daily-me-btn img { width:100%; height:100%; object-fit:cover; border-radius:50%; background:var(--theme-light); }
+.daily-head-click { cursor:pointer; }
+.daily-head-go { margin-left:auto; color:var(--text-secondary); }
+.daily-insp { display:flex; gap:6px; overflow-x:auto; padding:2px 0 8px; scrollbar-width:none; }
+.daily-insp::-webkit-scrollbar { display:none; }
+.daily-insp button { border:0; background:var(--theme-light); color:var(--theme-color); font-size:12px; border-radius:999px; padding:6px 10px; white-space:nowrap; min-height:0; min-width:0; }
+.daily-comment-box { display:flex; gap:8px; margin-top:8px; }
+.daily-comment-box.hide { display:none; }
+.daily-comment-box .input { min-height:36px; padding:8px 12px; font-size:13px; border-radius:999px; background:var(--theme-light); border:0; }
+.daily-comment-send { min-height:36px; padding:6px 14px; font-size:13px; border-radius:999px; }
+/* 主页装扮：全部由主题色变量驱动 */
+.daily-cover { position:relative; height:132px; border-radius:16px; overflow:hidden; background-color:var(--theme-color); background-size:cover; background-position:center; box-shadow:0 6px 20px rgba(120,130,170,.18); }
+.daily-cover img { width:100%; height:100%; object-fit:cover; display:block; }
+.deco-tone-1 { background-image:linear-gradient(135deg,var(--theme-color) 0%,var(--theme-light) 100%); }
+.deco-tone-2 { background-image:linear-gradient(160deg,var(--theme-light) 0%,var(--theme-color) 120%); }
+.deco-tone-3 { background-image:repeating-radial-gradient(circle at 72% 120%,rgba(255,255,255,.28) 0 12px,transparent 12px 26px),linear-gradient(135deg,var(--theme-color),var(--theme-light)); }
+.deco-tone-4 { background-image:repeating-linear-gradient(115deg,rgba(255,255,255,.20) 0 10px,transparent 10px 22px),linear-gradient(135deg,var(--theme-color),var(--theme-light)); }
+.deco-tone-5 { background-image:radial-gradient(rgba(255,255,255,.38) 1.5px,transparent 1.6px),linear-gradient(160deg,var(--theme-color),var(--theme-light)); background-size:14px 14px,cover; }
+.deco-tone-6 { background-image:radial-gradient(circle at 24% 26%,rgba(255,255,255,.52),transparent 46%),linear-gradient(135deg,var(--theme-color),var(--theme-light)); }
+.deco-tone-7 { background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.14) 0 12px,transparent 12px 24px),repeating-linear-gradient(90deg,rgba(255,255,255,.14) 0 12px,transparent 12px 24px),linear-gradient(135deg,var(--theme-color),var(--theme-light)); }
+.deco-tone-8 { background-image:linear-gradient(200deg,var(--theme-light) 0%,var(--theme-color) 100%),radial-gradient(circle at 80% 15%,rgba(255,255,255,.35),transparent 40%); }
+.daily-profile-body { padding:16px 16px 96px; }
+.daily-profile-hero { position:relative; }
+.daily-profile-avatar { position:absolute; left:20px; bottom:-28px; width:70px; height:70px; border-radius:50%; border:3px solid var(--card-bg); object-fit:cover; background:var(--theme-light); box-shadow:0 4px 12px rgba(0,0,0,.12); }
+.daily-profile-info { padding:36px 6px 0; }
+.daily-profile-name { font-size:18px; font-weight:700; display:flex; align-items:center; gap:8px; }
+.daily-profile-bio { font-size:13px; color:var(--text-secondary); line-height:1.65; margin-top:6px; }
+.daily-profile-stats { display:flex; gap:22px; margin-top:12px; }
+.daily-profile-stat { font-size:12px; color:var(--text-secondary); }
+.daily-profile-stat b { display:block; font-size:16px; color:var(--text-primary); font-weight:700; }
+.daily-profile-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.daily-profile-actions .btn { min-height:34px; padding:6px 14px; font-size:13px; }
+.daily-profile-edit { margin-top:14px; background:var(--card-bg); border-radius:14px; padding:14px; box-shadow:0 2px 12px rgba(120,130,170,.10); }
+.daily-profile-edit .textarea { min-height:72px; }
+.daily-profile-edit-readonly .daily-profile-bio { margin-top:2px; }
+.daily-profile-tip { font-size:11px; color:var(--text-secondary); line-height:1.65; margin-top:10px; }
+.daily-deco-picker { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+.daily-deco-swatch { width:44px; height:44px; min-width:44px; min-height:44px; padding:0; border-radius:12px; border:2px solid var(--border-color); background-size:cover; background-position:center; }
+.daily-deco-swatch.active { border-color:var(--theme-color); box-shadow:0 0 0 2px var(--theme-light); }
+.daily-profile-posts { margin-top:18px; display:flex; flex-direction:column; gap:12px; }
+/* 日常功能总设置 */
+.daily-settings-card { margin:0 16px 8px; background:var(--card-bg); border-radius:14px; padding:12px; box-shadow:0 2px 12px rgba(120,130,170,.10); }
+.daily-opt { position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:3px; width:100%; min-height:0; padding:12px 44px 12px 14px; margin-bottom:8px; border:1px solid var(--border-color); border-radius:12px; background:transparent; text-align:left; }
+.daily-opt:last-of-type { margin-bottom:0; }
+.daily-opt.active { border-color:var(--theme-color); background:var(--theme-light); }
+.daily-opt-title { font-size:14px; font-weight:600; color:var(--text-primary); }
+.daily-opt-desc { font-size:12px; color:var(--text-secondary); line-height:1.55; }
+.daily-opt-check { position:absolute; right:12px; top:50%; transform:translateY(-50%); width:22px; height:22px; border-radius:50%; border:1px solid var(--border-color); display:flex; align-items:center; justify-content:center; color:transparent; }
+.daily-opt-check .i { width:13px; height:13px; }
+.daily-opt.active .daily-opt-check { background:var(--theme-color); border-color:var(--theme-color); color:#fff; }
+.daily-settings-note { padding:10px 20px 30px; font-size:12px; line-height:1.7; color:var(--text-secondary); }
+.daily-deco-count { font-size:12px; color:var(--text-secondary); }
 
 /* ========== 新手引导 ========== */
-.guide-layer { position:fixed; inset:0; z-index:10020; pointer-events:auto; }
+.guide-layer { position:fixed; inset:0; z-index:10020; pointer-events:none; }
 .guide-layer.hide { display:none; }
-.guide-spot { position:fixed; border:2px solid var(--theme-color); border-radius:16px; box-shadow:0 0 0 9999px rgba(8,14,26,.58), 0 0 0 4px rgba(255,255,255,.20); transition:left .22s ease, top .22s ease, width .22s ease, height .22s ease; pointer-events:none; }
+.guide-mask { position:fixed; background:rgba(8,14,26,.58); pointer-events:auto; }
+.guide-spot { position:fixed; border:2px solid var(--theme-color); border-radius:14px; box-shadow:0 0 0 4px rgba(255,255,255,.18); pointer-events:none; }
 .guide-spot.hide { display:none; }
-.guide-card { position:fixed; z-index:10021; background:var(--card-bg); border-radius:16px; padding:18px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,.30); pointer-events:auto; max-height:calc(100vh - 32px); overflow:auto; }
+.guide-card { position:fixed; z-index:10021; background:var(--card-bg); border-radius:16px; padding:18px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,.30); pointer-events:auto; max-height:calc(100vh - 32px); overflow:auto; opacity:0; transition:opacity .14s ease; }
+.guide-layer:not(.hide) .guide-card { opacity:1; }
 .guide-step { font-size:11px; color:var(--theme-color); font-weight:600; letter-spacing:.5px; margin-bottom:6px; }
 .guide-title { font-size:17px; font-weight:700; color:var(--text-primary); margin-bottom:8px; }
 .guide-text { font-size:13px; line-height:1.75; color:var(--text-secondary); }
@@ -2817,8 +2873,8 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
             <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-user"/></svg></span><span>联系人头像设置</span></div>
             <div class="switch" id="contact-my-avatar-switch"></div>
           </div>
-          <div class="setting-item" onclick="openDailyPage()">
-            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-chat"/></svg></span><span>日常动态</span></div>
+          <div class="setting-item" id="daily-settings-row" onclick="openDailySettings()">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-settings"/></svg></span><span>日常功能总设置</span></div>
             <span class="setting-arrow"><svg class="i"><use href="#icon-chevron-right"/></svg></span>
           </div>
           <div class="setting-item" onclick="startGuide()">
@@ -2861,22 +2917,76 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
         <div class="top-bar">
           <button class="chat-header-back" onclick="backFromApp()"><svg class="i"><use href="#icon-back"/></svg></button>
           <div class="top-bar-title grow">日常动态</div>
-          <div class="daily-mode-switch" id="daily-mode-switch">
-            <button type="button" data-mode="public" onclick="setDailyMode('public')">公开可见</button>
-            <button type="button" data-mode="private" onclick="setDailyMode('private')">互不可见</button>
+          <div class="daily-head-actions">
+            <button class="daily-me-btn" onclick="openDailyProfile('me')" title="我的主页"><img id="daily-me-avatar" src="" alt=""></button>
+            <button class="top-bar-btn" onclick="openDailySettings()" title="日常功能总设置"><svg class="i"><use href="#icon-settings"/></svg></button>
           </div>
         </div>
         <div class="daily-body">
           <div class="daily-mode-desc" id="daily-mode-desc"></div>
           <div class="daily-composer">
+            <div class="daily-insp" id="daily-insp"></div>
             <textarea class="textarea" id="daily-input" placeholder="写下今天的一小段…"></textarea>
             <div class="daily-composer-foot">
-              <span class="daily-composer-hint">发布后联系人可能会点赞或评论</span>
+              <span class="daily-composer-hint">发布后所有联系人都能看到，他们可能会点赞或评论</span>
               <button class="btn" type="button" onclick="publishDailyPost()">发布</button>
             </div>
           </div>
           <div id="daily-list" class="daily-list"></div>
         </div>
+      </div>
+
+      <!-- ========== 日常功能总设置 ========== -->
+      <div class="page" id="page-daily-settings">
+        <div class="top-bar">
+          <button class="chat-header-back" onclick="backFromDailySettings()"><svg class="i"><use href="#icon-back"/></svg></button>
+          <div class="top-bar-title grow">日常功能总设置</div>
+        </div>
+        <div class="list-section-title">互动可见性</div>
+        <div class="daily-settings-card" id="daily-settings-mode">
+          <button type="button" class="daily-opt" data-mode="public" onclick="setDailyMode('public')">
+            <span class="daily-opt-title">公开可见</span>
+            <span class="daily-opt-desc">所有联系人的评论与互动互相可见，像一个小社区。</span>
+            <span class="daily-opt-check"><svg class="i"><use href="#icon-check"/></svg></span>
+          </button>
+          <button type="button" class="daily-opt" data-mode="private" onclick="setDailyMode('private')">
+            <span class="daily-opt-title">互不可见</span>
+            <span class="daily-opt-desc">每位联系人的评论与互动只有你能看到，他们彼此看不到。</span>
+            <span class="daily-opt-check"><svg class="i"><use href="#icon-check"/></svg></span>
+          </button>
+          <div class="daily-mode-desc" id="daily-settings-mode-desc"></div>
+        </div>
+
+        <div class="list-section-title">我的主页</div>
+        <div class="setting-list">
+          <div class="setting-item" onclick="openDailyProfile('me')">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-image"/></svg></span><span>主页装扮与简介</span></div>
+            <span class="setting-arrow"><svg class="i"><use href="#icon-chevron-right"/></svg></span>
+          </div>
+        </div>
+
+        <div class="list-section-title">联系人主页</div>
+        <div class="setting-list">
+          <div class="setting-item" onclick="toggleDailyAutoDeco()">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-sparkles"/></svg></span><span>自动更换装饰</span></div>
+            <div class="switch" id="daily-auto-deco-switch"></div>
+          </div>
+          <div class="setting-item" onclick="shuffleContactDecos()">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-palette"/></svg></span><span>立即换一批装饰</span></div>
+            <span class="setting-arrow daily-deco-count" id="daily-deco-count"></span>
+          </div>
+        </div>
+        <div class="daily-settings-note">每位联系人的主页装饰各自独立随机，和你的主页互不影响；开启自动更换后，他们会在不同的日子换成新的装饰。</div>
+      </div>
+
+      <!-- ========== 日常主页（我的 / 联系人） ========== -->
+      <div class="page" id="page-daily-profile">
+        <div class="top-bar">
+          <button class="chat-header-back" onclick="backFromDailyProfile()"><svg class="i"><use href="#icon-back"/></svg></button>
+          <div class="top-bar-title grow" id="daily-profile-title">我的主页</div>
+        </div>
+        <input type="file" accept="image/*" id="daily-cover-file" class="hide" onchange="dailyCoverUpload(this)">
+        <div class="daily-profile-body" id="daily-profile-body"></div>
       </div>
 
       <!-- ========== 钱包（我的卡） ========== -->

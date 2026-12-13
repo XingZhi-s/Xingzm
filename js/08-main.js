@@ -16,7 +16,7 @@ import { initWalletModule, walletResume } from './15-wallet.js';
 import { bootEntry, forceHideEntryScreen, refreshLockSettingUI } from './16-entry.js';
 import { initBackgroundModule, notifyNewOther } from './17-background.js';
 import { csResetMyAvatar, csUpdateMyAvatar, refreshContactMyAvatarSwitch, toggleContactMyAvatar } from './18-my-avatar.js';
-import { openDailyPage, processDailyInteractions, publishDailyPost, refreshDailyFeed, renderDailyPage, setDailyMode, toggleDailyLike } from './19-daily.js';
+import { backFromDailyProfile, backFromDailySettings, dailyCoverReset, dailyCoverUpload, dailyPickDeco, dailySaveBio, dailyShuffleContact, fillDailyInspiration, openDailyPage, openDailyProfile, openDailySettings, processDailyInteractions, publishDailyPost, refreshDailyFeed, renderDailyPage, renderDailyProfile, renderDailySettings, sendDailyComment, setDailyMode, shuffleContactDecos, toggleDailyAutoDeco, toggleDailyCommentBox, toggleDailyLike } from './19-daily.js';
 import { maybeShowGuide, startGuide } from './20-guide.js';
 
 export function enqueueTask(fn) {
@@ -861,6 +861,22 @@ window.setDailyMode = setDailyMode;
 window.publishDailyPost = publishDailyPost;
 window.toggleDailyLike = toggleDailyLike;
 window.processDailyInteractions = processDailyInteractions;
+window.openDailySettings = openDailySettings;
+window.renderDailySettings = renderDailySettings;
+window.backFromDailySettings = backFromDailySettings;
+window.toggleDailyAutoDeco = toggleDailyAutoDeco;
+window.shuffleContactDecos = shuffleContactDecos;
+window.openDailyProfile = openDailyProfile;
+window.renderDailyProfile = renderDailyProfile;
+window.backFromDailyProfile = backFromDailyProfile;
+window.dailyCoverUpload = dailyCoverUpload;
+window.dailyCoverReset = dailyCoverReset;
+window.dailySaveBio = dailySaveBio;
+window.dailyPickDeco = dailyPickDeco;
+window.dailyShuffleContact = dailyShuffleContact;
+window.toggleDailyCommentBox = toggleDailyCommentBox;
+window.sendDailyComment = sendDailyComment;
+window.fillDailyInspiration = fillDailyInspiration;
 // 新手引导
 window.maybeShowGuide = maybeShowGuide;
 window.startGuide = startGuide;
