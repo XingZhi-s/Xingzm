@@ -335,6 +335,8 @@ export function openPage(id, pushPrev=false) {
     renderStorageStats();
     // 全站存储用量 / 持久化状态（由 12-music.js 挂载，进入设置页时刷新）
     if (window.renderGlobalStorage) window.renderGlobalStorage();
+    // 分功能导出 / 导入入口（由 21-backup.js 挂载）
+    if (window.renderFeatureBackupList) window.renderFeatureBackupList();
   }
   if (id === 'page-my-stickers') renderMyStickersGrid();
   if (id === 'page-contact-settings-list') renderContactSettingsList();

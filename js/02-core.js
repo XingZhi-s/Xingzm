@@ -52,6 +52,14 @@ export function dbAll(store) {
     r.onerror = () => reject(r.error);
   });
 }
+export function dbAllKeys(store) {
+  return new Promise((resolve, reject) => {
+    const tx = state.db.transaction(store, 'readonly');
+    const r = tx.objectStore(store).getAllKeys();
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
 
 // ============ 工具函数 ============
 

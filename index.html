@@ -2074,9 +2074,7 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
 .daily-me-btn img { width:100%; height:100%; object-fit:cover; border-radius:50%; background:var(--theme-light); }
 .daily-head-click { cursor:pointer; }
 .daily-head-go { margin-left:auto; color:var(--text-secondary); }
-.daily-insp { display:flex; gap:6px; overflow-x:auto; padding:2px 0 8px; scrollbar-width:none; }
-.daily-insp::-webkit-scrollbar { display:none; }
-.daily-insp button { border:0; background:var(--theme-light); color:var(--theme-color); font-size:12px; border-radius:999px; padding:6px 10px; white-space:nowrap; min-height:0; min-width:0; }
+.daily-media { width:100%; max-height:360px; object-fit:cover; border-radius:10px; margin-top:9px; background:var(--theme-light); }
 .daily-comment-box { display:flex; gap:8px; margin-top:8px; }
 .daily-comment-box.hide { display:none; }
 .daily-comment-box .input { min-height:36px; padding:8px 12px; font-size:13px; border-radius:999px; background:var(--theme-light); border:0; }
@@ -2123,6 +2121,31 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
 .daily-opt.active .daily-opt-check { background:var(--theme-color); border-color:var(--theme-color); color:#fff; }
 .daily-settings-note { padding:10px 20px 30px; font-size:12px; line-height:1.7; color:var(--text-secondary); }
 .daily-deco-count { font-size:12px; color:var(--text-secondary); }
+.daily-visible-picker { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.daily-visible-picker.hide { display:none; }
+.daily-picker-title { width:100%; font-size:12px; color:var(--text-secondary); line-height:1.5; }
+.daily-visible-chip { border:1px solid var(--border-color); background:transparent; color:var(--text-secondary); border-radius:999px; padding:7px 12px; font-size:12px; min-height:0; min-width:0; }
+.daily-visible-chip.on { border-color:var(--theme-color); background:var(--theme-light); color:var(--theme-color); }
+.daily-setting-label { display:flex; align-items:center; justify-content:space-between; font-size:13px; color:var(--text-secondary); }
+.daily-setting-label b { color:var(--text-primary); font-size:14px; }
+.daily-range { width:100%; margin-top:10px; accent-color:var(--theme-color); }
+.daily-lib-input-row { display:flex; gap:8px; margin-top:10px; }
+.daily-lib-input-row .input { flex:1; min-height:40px; padding:9px 12px; }
+.daily-lib-input-row .btn { min-height:40px; padding:8px 16px; white-space:nowrap; }
+.daily-lib-actions { display:flex; gap:8px; margin-top:10px; }
+.daily-lib-actions .btn { min-height:34px; padding:6px 14px; font-size:13px; }
+.daily-lib-list { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+.daily-lib-item { display:flex; align-items:center; gap:10px; background:var(--theme-light); border-radius:10px; padding:8px 10px; }
+.daily-lib-item img { width:40px; height:40px; border-radius:8px; object-fit:cover; flex-shrink:0; background:var(--card-bg); }
+.daily-lib-type { width:40px; height:40px; border-radius:8px; background:var(--card-bg); color:var(--theme-color); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.daily-lib-text { flex:1; min-width:0; font-size:12px; line-height:1.5; color:var(--text-primary); word-break:break-word; }
+.daily-lib-del { width:30px; height:30px; min-width:30px; min-height:30px; border-radius:50%; background:transparent; color:var(--text-secondary); flex-shrink:0; }
+.daily-lib-empty { font-size:12px; color:var(--text-secondary); padding:8px 0; line-height:1.6; }
+.daily-deco-grid { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+.daily-deco-item { position:relative; width:64px; height:64px; border-radius:12px; overflow:hidden; background:var(--theme-light); }
+.daily-deco-item img { width:100%; height:100%; object-fit:cover; }
+.daily-deco-del { position:absolute; top:3px; right:3px; width:20px; height:20px; min-width:20px; min-height:20px; border-radius:50%; background:rgba(0,0,0,.48); color:#fff; padding:0; }
+.daily-deco-del .i { width:11px; height:11px; }
 
 /* ========== 新手引导 ========== */
 .guide-layer { position:fixed; inset:0; z-index:10020; pointer-events:none; }
@@ -2881,6 +2904,10 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
             <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-sparkles"/></svg></span><span>新手引导</span></div>
             <span class="setting-arrow"><svg class="i"><use href="#icon-chevron-right"/></svg></span>
           </div>
+          <div class="setting-item" onclick="startNavGuide()">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-menu"/></svg></span><span>导航功能指引</span></div>
+            <span class="setting-arrow"><svg class="i"><use href="#icon-chevron-right"/></svg></span>
+          </div>
         </div>
 
         <div class="list-section-title">提醒与后台</div>
@@ -2925,7 +2952,6 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
         <div class="daily-body">
           <div class="daily-mode-desc" id="daily-mode-desc"></div>
           <div class="daily-composer">
-            <div class="daily-insp" id="daily-insp"></div>
             <textarea class="textarea" id="daily-input" placeholder="写下今天的一小段…"></textarea>
             <div class="daily-composer-foot">
               <span class="daily-composer-hint">发布后所有联系人都能看到，他们可能会点赞或评论</span>
@@ -2946,14 +2972,20 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
         <div class="daily-settings-card" id="daily-settings-mode">
           <button type="button" class="daily-opt" data-mode="public" onclick="setDailyMode('public')">
             <span class="daily-opt-title">公开可见</span>
-            <span class="daily-opt-desc">所有联系人的评论与互动互相可见，像一个小社区。</span>
+            <span class="daily-opt-desc">所有联系人的动态与互动互相可见，像一个小社区。</span>
             <span class="daily-opt-check"><svg class="i"><use href="#icon-check"/></svg></span>
           </button>
           <button type="button" class="daily-opt" data-mode="private" onclick="setDailyMode('private')">
             <span class="daily-opt-title">互不可见</span>
-            <span class="daily-opt-desc">每位联系人的评论与互动只有你能看到，他们彼此看不到。</span>
+            <span class="daily-opt-desc">联系人之间的动态与互动互相不可见，只有你能看到全部。</span>
             <span class="daily-opt-check"><svg class="i"><use href="#icon-check"/></svg></span>
           </button>
+          <button type="button" class="daily-opt" data-mode="selected" onclick="setDailyMode('selected')">
+            <span class="daily-opt-title">仅谁可见</span>
+            <span class="daily-opt-desc">只有你选中的联系人之间能互相看到动态，也能看到你的动态。</span>
+            <span class="daily-opt-check"><svg class="i"><use href="#icon-check"/></svg></span>
+          </button>
+          <div class="daily-visible-picker hide" id="daily-visible-picker"></div>
           <div class="daily-mode-desc" id="daily-settings-mode-desc"></div>
         </div>
 
@@ -2965,6 +2997,25 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
           </div>
         </div>
 
+        <div class="list-section-title">联系人动态</div>
+        <div class="daily-settings-card">
+          <div class="daily-setting-label"><span>每位联系人每天发布概率</span><b id="daily-post-chance-label">30%</b></div>
+          <input class="daily-range" type="range" id="daily-post-chance" min="0" max="100" step="5" value="30" oninput="dailyPostChanceInput(this)" onchange="dailySavePostSettings()">
+          <div class="daily-setting-label" style="margin-top:12px;"><span>每位联系人每天最多条数</span><b id="daily-post-max-label">2 条</b></div>
+          <input class="daily-range" type="range" id="daily-post-max" min="1" max="5" step="1" value="2" oninput="dailyPostMaxInput(this)" onchange="dailySavePostSettings()">
+        </div>
+        <div class="daily-settings-card">
+          <div class="daily-setting-label"><span>动态内容库</span><b id="daily-lib-count">0 条</b></div>
+          <div class="daily-lib-input-row">
+            <input class="input" id="daily-lib-input" maxlength="200" placeholder="输入一条联系人可发的动态">
+            <button class="btn" type="button" onclick="dailyAddLibraryText()">添加</button>
+          </div>
+          <div class="daily-lib-actions">
+            <button class="btn btn-ghost" type="button" onclick="document.getElementById('daily-lib-file').click()">上传图片</button>
+          </div>
+          <div class="daily-lib-list" id="daily-lib-list"></div>
+        </div>
+
         <div class="list-section-title">联系人主页</div>
         <div class="setting-list">
           <div class="setting-item" onclick="toggleDailyAutoDeco()">
@@ -2973,10 +3024,19 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
           </div>
           <div class="setting-item" onclick="shuffleContactDecos()">
             <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-palette"/></svg></span><span>立即换一批装饰</span></div>
-            <span class="setting-arrow daily-deco-count" id="daily-deco-count"></span>
+            <span class="setting-arrow daily-deco-count" id="daily-deco-count">0 张</span>
           </div>
         </div>
-        <div class="daily-settings-note">每位联系人的主页装饰各自独立随机，和你的主页互不影响；开启自动更换后，他们会在不同的日子换成新的装饰。</div>
+        <div class="daily-settings-card">
+          <div class="daily-setting-label"><span>联系人装饰库</span><b id="daily-deco-lib-count">0 张</b></div>
+          <div class="daily-lib-actions">
+            <button class="btn btn-ghost" type="button" onclick="document.getElementById('daily-deco-file').click()">上传装饰图片</button>
+          </div>
+          <div class="daily-deco-grid" id="daily-deco-lib-list"></div>
+        </div>
+        <div class="daily-settings-note">联系人每天按概率决定是否发布、发几条；动态只从「动态内容库」随机取用，评论与回复使用各自的字卡库；主页装饰只从「联系人装饰库」随机分配，和你的主页互不影响。</div>
+        <input type="file" accept="image/*" id="daily-lib-file" class="hide" multiple onchange="dailyUploadLibraryImage(this)">
+        <input type="file" accept="image/*" id="daily-deco-file" class="hide" multiple onchange="dailyAddDecoImage(this)">
       </div>
 
       <!-- ========== 日常主页（我的 / 联系人） ========== -->
@@ -3175,6 +3235,13 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
           <div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;">选择备份JSON文件，将按文件实际包含的范围恢复对应数据。</div>
           <button class="btn-outline btn" style="width:100%;" onclick="document.getElementById('import-file').click()"><svg class="i i-sm" style="margin-right:6px;"><use href="#icon-upload"/></svg> 选择文件并导入</button>
           <input type="file" accept="application/json,.json" id="import-file" class="hide" onchange="doImport(this)">
+        </div>
+
+        <div class="cs-card" style="margin:0 16px 16px;">
+          <div class="section-title">分功能导出 / 导入</div>
+          <div style="font-size:12px;color:var(--text-secondary);line-height:1.7;margin-bottom:8px;">每个功能各自导出为一个独立文件，也可从文件导入还原。导入前会校验文件内容，校验或写入失败都不会改动现有数据；阅读的书籍与阅读笔记分开导出。</div>
+          <div class="setting-list" id="feature-backup-list"></div>
+          <input type="file" accept="application/json,.json" id="feature-import-file" class="hide" onchange="featureImportFile(this)">
         </div>
 
         <div style="height:20px;"></div>

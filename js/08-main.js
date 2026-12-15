@@ -16,8 +16,9 @@ import { initWalletModule, walletResume } from './15-wallet.js';
 import { bootEntry, forceHideEntryScreen, refreshLockSettingUI } from './16-entry.js';
 import { initBackgroundModule, notifyNewOther } from './17-background.js';
 import { csResetMyAvatar, csUpdateMyAvatar, refreshContactMyAvatarSwitch, toggleContactMyAvatar } from './18-my-avatar.js';
-import { backFromDailyProfile, backFromDailySettings, dailyCoverReset, dailyCoverUpload, dailyPickDeco, dailySaveBio, dailyShuffleContact, fillDailyInspiration, openDailyPage, openDailyProfile, openDailySettings, processDailyInteractions, publishDailyPost, refreshDailyFeed, renderDailyPage, renderDailyProfile, renderDailySettings, sendDailyComment, setDailyMode, shuffleContactDecos, toggleDailyAutoDeco, toggleDailyCommentBox, toggleDailyLike } from './19-daily.js';
-import { maybeShowGuide, startGuide } from './20-guide.js';
+import { backFromDailyProfile, backFromDailySettings, dailyAddDecoImage, dailyAddLibraryText, dailyCoverReset, dailyCoverUpload, dailyDeleteDecoItem, dailyDeleteLibraryItem, dailyPickDeco, dailyPostChanceInput, dailyPostMaxInput, dailySaveBio, dailySavePostSettings, dailyUploadLibraryImage, openDailyPage, openDailyProfile, openDailySettings, processDailyInteractions, publishDailyPost, refreshDailyFeed, renderDailyPage, renderDailyProfile, renderDailySettings, sendDailyComment, setDailyMode, shuffleContactDecos, toggleDailyAutoDeco, toggleDailyCommentBox, toggleDailyLike, toggleDailyVisibleContact } from './19-daily.js';
+import { maybeShowGuide, maybeShowNavGuide, startGuide } from './20-guide.js';
+import './21-backup.js';
 
 export function enqueueTask(fn) {
   return new Promise((resolve, reject) => {
@@ -661,7 +662,11 @@ window.addEventListener('DOMContentLoaded', () => {
   });
   bootEntry(ready).then(() => {
     if (!window.__initFailed) {
-      setTimeout(() => { maybeShowGuide().catch(() => {}); }, 400);
+      setTimeout(() => {
+        maybeShowGuide()
+          .then(shown => { if (!shown) return maybeShowNavGuide(); })
+          .catch(() => {});
+      }, 400);
     }
   }).catch(e => {
     console.error(e);
@@ -873,10 +878,17 @@ window.dailyCoverUpload = dailyCoverUpload;
 window.dailyCoverReset = dailyCoverReset;
 window.dailySaveBio = dailySaveBio;
 window.dailyPickDeco = dailyPickDeco;
-window.dailyShuffleContact = dailyShuffleContact;
 window.toggleDailyCommentBox = toggleDailyCommentBox;
 window.sendDailyComment = sendDailyComment;
-window.fillDailyInspiration = fillDailyInspiration;
+window.toggleDailyVisibleContact = toggleDailyVisibleContact;
+window.dailyPostChanceInput = dailyPostChanceInput;
+window.dailyPostMaxInput = dailyPostMaxInput;
+window.dailySavePostSettings = dailySavePostSettings;
+window.dailyAddLibraryText = dailyAddLibraryText;
+window.dailyUploadLibraryImage = dailyUploadLibraryImage;
+window.dailyDeleteLibraryItem = dailyDeleteLibraryItem;
+window.dailyAddDecoImage = dailyAddDecoImage;
+window.dailyDeleteDecoItem = dailyDeleteDecoItem;
 // 新手引导
 window.maybeShowGuide = maybeShowGuide;
 window.startGuide = startGuide;

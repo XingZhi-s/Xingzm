@@ -4,6 +4,7 @@ import { $, dbGet, dbPut, toast } from './02-core.js';
 import { openPage } from './03-data.js';
 
 const GUIDE_KEY = 'guide_state_v1';
+const NAV_GUIDE_KEY = 'guide_nav_state_v1';
 const STEPS = [
   {
     page: 'page-home',
@@ -45,7 +46,7 @@ const STEPS = [
     page: 'page-daily',
     target: ['#page-daily .daily-head-actions'],
     title: '主页与总设置',
-    text: '右上角是你的主页入口和日常功能总设置：主页可以装扮封面、头像和简介，总设置里可以调整互动可见性与主页装饰。'
+    text: '右上角是你的主页入口和日常功能总设置：主页可以装扮封面、头像和简介，总设置里可以调整互动可见性、联系人发布概率与内容库。'
   },
   {
     page: 'page-daily-profile',
@@ -57,10 +58,78 @@ const STEPS = [
     page: 'page-me',
     target: ['#daily-settings-row'],
     title: '日常功能总设置',
-    text: '「我的」里的这一项是日常功能总设置：在这里切换公开可见 / 互不可见，控制联系人主页是否自动更换装饰，也可以立即换一批。'
+    text: '「我的」里的这一项是日常功能总设置：在这里切换公开可见 / 互不可见 / 仅谁可见，设置联系人每天发动态的概率、动态内容库与装饰库。'
   }
 ];
 
+// 导航功能指引：逐个讲清底部导航各入口的作用与用法（手机 / 电脑两套目标）
+const NAV_STEPS_MOBILE = [
+  {
+    page: 'page-love',
+    target: ['.bottom-nav .nav-btn[data-page="page-love"]'],
+    title: '导航 · 联系人',
+    text: '最左边的心形是联系人入口：点开就是联系人列表，点某位联系人即可进入聊天；右上角「+」可以新建联系人。再次点击已高亮的心形会回到手机桌面。'
+  },
+  {
+    page: 'page-letter',
+    target: ['.bottom-nav .nav-btn[data-page="page-letter"]'],
+    title: '导航 · 写信',
+    text: '信封图标是写信 / 信箱：在这里给联系人写信、查看收信箱与已寄出的信；点开一封信可以阅读全文并回复。'
+  },
+  {
+    page: 'page-me',
+    target: ['.bottom-nav .nav-btn[data-page="page-me"]'],
+    title: '导航 · me',
+    text: '人像图标是「我的」：修改名字和头像、打开我的卡与表情包、进入联系人设置，也可以重新观看新手引导和本功能指引，并在下方设置锁屏。'
+  },
+  {
+    page: 'page-setting',
+    target: ['.bottom-nav .nav-btn[data-page="page-setting"]'],
+    title: '导航 · 设置',
+    text: '齿轮图标是设置：调整主题色与背景、查看存储占用；「数据管理」里可以把每个功能的数据单独导出成文件，也可以从文件导入恢复。'
+  },
+  {
+    page: 'page-home',
+    target: ['.bottom-nav'],
+    title: '导航 · 回到桌面',
+    text: '再次点击已经高亮的导航项会回到手机桌面。桌面左右滑动可切换两页，第二页有心情日历和日常、阅读、音乐、经期记录入口。'
+  }
+];
+const NAV_STEPS_DESKTOP = [
+  {
+    page: 'page-chat',
+    target: ['#sidebar-contacts', '.sidebar-mid-card'],
+    title: '导航 · 联系人',
+    text: '左侧联系人卡片是聊天入口：点联系人打开右侧聊天窗口，点「新建联系人」添加新的联系人；聊天里的「＋」可以发送字卡、提醒、红包等。'
+  },
+  {
+    page: 'page-letter',
+    target: ['.sidebar-bottom-nav .nav-btn[data-page="page-letter"]'],
+    title: '导航 · 写信',
+    text: '信封图标是写信 / 信箱：可以给联系人写信、查看收信箱与已寄出的信；点开一封信能阅读全文。'
+  },
+  {
+    page: 'page-me',
+    target: ['.sidebar-bottom-nav .nav-btn[data-page="page-me"]'],
+    title: '导航 · me',
+    text: '人像图标是「我的」：修改名字和头像、打开我的卡与表情包、进入联系人设置，也可以重新观看新手引导和本功能指引，并在下方设置锁屏。'
+  },
+  {
+    page: 'page-setting',
+    target: ['.sidebar-bottom-nav .nav-btn[data-page="page-setting"]'],
+    title: '导航 · 设置',
+    text: '齿轮图标是设置：调整主题色与背景、查看存储占用；「数据管理」里可以把每个功能的数据单独导出成文件，也可以从文件导入恢复。'
+  },
+  {
+    page: 'page-chat',
+    target: ['.desktop-app-center'],
+    title: '导航 · 应用中心',
+    text: '左下应用中心可以打开占卜、心情日历、灵感随记、美化、公告、日常、阅读、音乐和经期等全部功能，和手机桌面的入口是同一套页面。'
+  }
+];
+
+let _mode = 'main';
+function stateKey() { return _mode === 'nav' ? NAV_GUIDE_KEY : GUIDE_KEY; }
 let _index = 0;
 let _steps = STEPS;
 let _layer = null;
@@ -246,19 +315,32 @@ async function renderStep() {
 }
 async function loadState() {
   try {
-    const r = await dbGet('meta', GUIDE_KEY);
+    const r = await dbGet('meta', stateKey());
     return { done: !!(r && r.done), never: !!(r && r.never) };
   } catch (e) { return { done: false, never: false }; }
 }
 async function saveState(state) {
-  await dbPut('meta', { k: GUIDE_KEY, done: !!state.done, never: !!state.never });
+  await dbPut('meta', { k: stateKey(), done: !!state.done, never: !!state.never });
 }
 export async function maybeShowGuide() {
+  _mode = 'main';
   const st = await loadState();
   if (st.done || st.never) return false;
   return startGuide(true);
 }
+export async function maybeShowNavGuide() {
+  _mode = 'nav';
+  const st = await loadState();
+  if (st.done || st.never) return false;
+  // 新手引导若被设置为「不再提示」，也不再自动弹出功能指引（仍可从「我的」手动打开）
+  _mode = 'main';
+  const mainSt = await loadState();
+  _mode = 'nav';
+  if (mainSt.never) return false;
+  return startNavGuide(true);
+}
 export async function startGuide(force = true) {
+  _mode = 'main';
   if (!force) {
     const st = await loadState();
     if (st.never) return false;
@@ -273,6 +355,22 @@ export async function startGuide(force = true) {
   await renderStep();
   return true;
 }
+// 导航栏功能指引：与新手引导共用同一套遮罩/卡片，可跳过、可不再提示
+export async function startNavGuide(force = true) {
+  _mode = 'nav';
+  if (!force) {
+    const st = await loadState();
+    if (st.never) return false;
+  }
+  ensureLayer();
+  const mobile = window.matchMedia('(max-width: 899px)').matches;
+  _steps = mobile ? NAV_STEPS_MOBILE : NAV_STEPS_DESKTOP;
+  _visible = true;
+  _index = 0;
+  _layer.classList.remove('hide');
+  await renderStep();
+  return true;
+}
 function closeLayer() {
   _visible = false;
   _seq++;
@@ -280,20 +378,26 @@ function closeLayer() {
   if (_spot) _spot.classList.add('hide');
 }
 export function skipGuide() {
+  const isNav = _mode === 'nav';
   closeLayer();
-  toast('已跳过引导，可在「我的」中重新观看');
+  toast(isNav ? '已跳过功能指引，可在「我的」中重新观看' : '已跳过引导，可在「我的」中重新观看');
 }
 export async function neverGuide() {
+  const isNav = _mode === 'nav';
   await saveState({ done: true, never: true });
   closeLayer();
-  toast('已设置不再提示');
+  toast(isNav ? '已设置不再提示功能指引' : '已设置不再提示');
 }
 export async function finishGuide() {
+  const isNav = _mode === 'nav';
   await saveState({ done: true, never: false });
   closeLayer();
-  toast('引导已完成');
+  toast(isNav ? '功能指引已完成' : '引导已完成');
+  // 新手引导自然看完后，接着介绍底部导航（仅一次）
+  if (!isNav) setTimeout(() => { maybeShowNavGuide().catch(() => {}); }, 500);
 }
 export async function resetGuide() {
+  _mode = 'main';
   await saveState({ done: false, never: false });
   return startGuide(true);
 }
@@ -301,5 +405,7 @@ export function isGuideVisible() { return _visible; }
 
 // 内联事件入口
 window.startGuide = startGuide;
+window.startNavGuide = startNavGuide;
 window.resetGuide = resetGuide;
 window.maybeShowGuide = maybeShowGuide;
+window.maybeShowNavGuide = maybeShowNavGuide;
