@@ -4,7 +4,7 @@ import { $, closeModal, dbAll, dbDel, dbGet, dbPut, escapeHtml, now, openDB, pic
 import { applyNickname, applyTheme, backFromApp, backFromChat, createNewContact, exitChatMode, getAllContacts, getCurrentReplyRate, getStatusCategories, getStatusPool, getTheme, normalizeContactStatus, openChat, openContactSettingsFromChatDirect, openPage, recordStatusWindow, renderContacts, renderMeBrief, saveContact } from './03-data.js';
 import { addAnni, addChoiceOpt, appendReplyMessages, autoResize, cascadeReadFromMe, clearQuoteReply, closeImgPreview, delAnni, deleteMsg, editAnni, jumpToMsg, onChatKeydown, openAnniversary, openChoice, pickQuoteId, pickReplyCount, previewImg, processChoiceQuestions, quoteReply, renderChatIncremental, renderChatMessages, replyCountRange, sendImageMessage, sendTextMessage, toggleChatMenu, triggerReply } from './04-chat.js';
 import { answerIncoming, backLetterDetail, backLetterList, composeLetterToCurrent, deleteCurrentLetter, ensureLetterDay, genLetterContent, makeCall, openLetterCompose, openLetterDetail, openLetterInbox, persistCallState, pushMissedCall, rejectIncoming, renderLetterList, restoreCallState, sendLetter, showIncomingCall, toggleCallMic, toggleCallMinimize } from './05-call-letter.js';
-import { addCard, addLibStickers, addMyStickers, applyCustomColor, applyPresetBg, applyPresetColor, backFromCardLib, backFromChatSearch, backFromContactSetting, backFromStickerLib, createCardGroup, csAddStatus, csDeleteContact, csEditMyNickname, csEditName, csResetBg, csSaveCallRate, csSaveProactive, csSaveReply, csSearchChat, csSearchChatRender, csSearchJump, csSetBgPos, csSetSplit, csToggleIncomingCall, csToggleLetter, csToggleProactive, csToggleStatusAuto, csUpdateAvatar, csUploadBg, deleteCard, deleteCardGroup, deleteLibSticker, deleteMySticker, deleteStatus, editCard, editCardGroup, editMyName, editStatus, filterCardLib, openBatchImport, openCardLib, openContactSetting, openContactSettingsList, openMyStickers, openStickerLib, quickAddMyStickers, renderContactSetting, renderThemeUI, resetBg, saveCustomCSS, sendStickerAndClose, setBgPos, setStatusCurrent, switchStkTab, toggleStatusHelp, toggleStickerPanel, updateMyAvatar, uploadBg, closeStickerPanel } from './06-ui.js';
+import { addCard, addLibStickers, addMyStickers, applyCustomColor, applyPresetBg, applyPresetColor, backFromCardLib, backFromChatSearch, backFromContactSetting, backFromStickerLib, createCardGroup, csAddStatus, csDeleteContact, csEditMyNickname, csEditName, csResetBg, csSaveCallRate, csSaveProactive, csSaveReply, csSaveStickerCollectRate, csSearchChat, csSearchChatRender, csSearchJump, csSetBgPos, csSetSplit, csStickerCollectRateInput, csToggleIncomingCall, csToggleLetter, csToggleProactive, csToggleStatusAuto, csToggleStickerCollect, csUpdateAvatar, csUploadBg, deleteCard, deleteCardGroup, deleteLibSticker, deleteMySticker, deleteStatus, editCard, editCardGroup, editMyName, editStatus, filterCardLib, openBatchImport, openCardLib, openContactSetting, openContactSettingsList, openMyStickers, openStickerLib, quickAddMyStickers, renderContactSetting, renderThemeUI, resetBg, saveCustomCSS, sendStickerAndClose, setBgPos, setStatusCurrent, switchStkTab, toggleStatusHelp, toggleStickerPanel, updateMyAvatar, uploadBg, closeStickerPanel } from './06-ui.js';
 import { applyDIYVariables, checkTodoReminders, clearHomeDecos, closeDecoEditor, closeDIY, closeDiyPage, closeTodoPanel, deleteHomeDeco, deleteTodo, doExport, doImport, editHeadCardName, openDecoEditor, openDiyPage, openHomeStickerUploader, openTodoEditor, pickDIYImage, pickHeadAvatar, previewDIYFontSize, promptTodoAdd, renderHomeAvatar, resetHeadAvatar, saveDIYFontSize, renderStorageStats, renderTodos, resetDIYAll, resetDIYItem, resetDIYSection, saveHomeFreeText, setDIYColor, setDiyMode, setDIYText, setHeadCardMode, setHeadCardName, toggleExportAll, toggleTodo, uploadHomeBanner, applyCustomCSS, clearBubbleCSS, clearCustomCSS, resetHomeBg, saveBubbleCSS, uploadHomeBg, uploadHomeSquareImg } from './07-diy-todo.js';
 import { addInspiration, deleteInspiration, editInspiration, ensureDailyMoods, initInspirationModule, initMoodModule, inspClearSearch, inspSearch, moodNextMonth, moodPrevMonth, openInspirationPage, openLoveMoodDay, openLoveMoodPage, openMoodDay, openMoodPage, pickMoodEmoji, pickMoodRole, renderLoveMoodCalendar, renderMoodDrawer, saveInspirationEdit, saveMyMood, switchMoodRole, toggleMoodDrawer } from './09-mood.js';
 import { clearDivineHistory, copyDivineResult, deleteDivineHistory, divineBackStep, divineConfirmSpread, divinePickKind, divineRestart, divineToInspiration, drawDivine, dvImgError, flipDivineCard, initDivineModule, openDivineCardMeaning, openDivineHistory, openDivinePage, selectDivineSpread, sendDivineToChat, sendDivineToContact, setDivineDrawMode, startDivineDraw, switchDivineType, toggleDivineMeaning, viewDivineHistory } from './10-divine.js';
@@ -16,7 +16,7 @@ import { initWalletModule, walletResume } from './15-wallet.js';
 import { bootEntry, forceHideEntryScreen, refreshLockSettingUI } from './16-entry.js';
 import { initBackgroundModule, notifyNewOther } from './17-background.js';
 import { csResetMyAvatar, csUpdateMyAvatar, refreshContactMyAvatarSwitch, toggleContactMyAvatar } from './18-my-avatar.js';
-import { backFromDailyProfile, backFromDailySettings, dailyAddDecoImage, dailyAddLibraryText, dailyCoverReset, dailyCoverUpload, dailyDeleteDecoItem, dailyDeleteLibraryItem, dailyPickDeco, dailyPostChanceInput, dailyPostMaxInput, dailySaveBio, dailySavePostSettings, dailyUploadLibraryImage, openDailyPage, openDailyProfile, openDailySettings, processDailyInteractions, publishDailyPost, refreshDailyFeed, renderDailyPage, renderDailyProfile, renderDailySettings, sendDailyComment, setDailyMode, shuffleContactDecos, toggleDailyAutoDeco, toggleDailyCommentBox, toggleDailyLike, toggleDailyVisibleContact } from './19-daily.js';
+import { backFromDailyContentLib, backFromDailyDecoLib, backFromDailyPostSettings, backFromDailyProfile, backFromDailySettings, dailyAddDecoImage, dailyAddLibraryText, dailyCoverReset, dailyCoverUpload, dailyDeleteDecoItem, dailyDeleteLibraryItem, dailyPickDeco, dailyPostChanceInput, dailyPostMaxInput, dailySaveBio, dailySavePostSettings, dailyUploadLibraryImage, openDailyContentLib, openDailyContentLibFor, openDailyDecoLib, openDailyPage, openDailyPostSettings, openDailyProfile, openDailySettings, processDailyInteractions, publishDailyPost, refreshDailyFeed, renderDailyContentLib, renderDailyDecoLib, renderDailyPage, renderDailyPostSettings, renderDailyProfile, renderDailySettings, sendDailyComment, setDailyMode, shuffleContactDecos, toggleDailyAutoDeco, toggleDailyCommentBox, toggleDailyComments, toggleDailyLibGroup, toggleDailyLike, toggleDailyVisibleContact } from './19-daily.js';
 import { maybeShowGuide, maybeShowNavGuide, startGuide } from './20-guide.js';
 import './21-backup.js';
 
@@ -889,6 +889,22 @@ window.dailyUploadLibraryImage = dailyUploadLibraryImage;
 window.dailyDeleteLibraryItem = dailyDeleteLibraryItem;
 window.dailyAddDecoImage = dailyAddDecoImage;
 window.dailyDeleteDecoItem = dailyDeleteDecoItem;
+window.openDailyPostSettings = openDailyPostSettings;
+window.backFromDailyPostSettings = backFromDailyPostSettings;
+window.renderDailyPostSettings = renderDailyPostSettings;
+window.openDailyContentLib = openDailyContentLib;
+window.openDailyContentLibFor = openDailyContentLibFor;
+window.backFromDailyContentLib = backFromDailyContentLib;
+window.renderDailyContentLib = renderDailyContentLib;
+window.openDailyDecoLib = openDailyDecoLib;
+window.backFromDailyDecoLib = backFromDailyDecoLib;
+window.renderDailyDecoLib = renderDailyDecoLib;
+window.toggleDailyLibGroup = toggleDailyLibGroup;
+window.toggleDailyComments = toggleDailyComments;
+// 表情包收藏设置（联系人设置页）
+window.csToggleStickerCollect = csToggleStickerCollect;
+window.csStickerCollectRateInput = csStickerCollectRateInput;
+window.csSaveStickerCollectRate = csSaveStickerCollectRate;
 // 新手引导
 window.maybeShowGuide = maybeShowGuide;
 window.startGuide = startGuide;

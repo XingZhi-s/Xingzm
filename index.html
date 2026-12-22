@@ -342,7 +342,7 @@ a { text-decoration:none; color:inherit; }
 .home-deco-layer .deco-sticker.pinned .deco-del { display:none; }
 .home-deco-layer .deco-sticker:not(.pinned):hover .deco-del { display:flex; }
 
-/* ========== 手机桌面：左右滑动双页 ========== */
+/* ========== 手机桌面：左右滑动（默认两页，仅手机端扩展为三页） ========== */
 .home-swiper-wrapper {
   width: 100%; flex: 1; min-height: 0;
   overflow-x: auto; overflow-y: hidden;
@@ -359,6 +359,16 @@ a { text-decoration:none; color:inherit; }
   overflow-y: auto; overflow-x: hidden;
   padding: 12px 16px calc(var(--nav-height) + 38px);
   display: flex; flex-direction: column; gap: 14px;
+}
+/* 电脑端默认保持原本两页：第三页与第三个指示点不参与布局 */
+.home-swiper-page.page-3,
+.home-dots .dot:nth-child(3) { display: none; }
+/* 仅手机（触屏 + 窄屏）：扩展为三页，滑动宽度与页面宽度按三页计算 */
+@media (max-width: 899px) and (pointer: coarse) {
+  .home-swiper { width: 300%; }
+  .home-swiper-page { width: 33.3333%; }
+  .home-swiper-page.page-3 { display: flex; }
+  .home-dots .dot:nth-child(3) { display: block; }
 }
 /* 第一页应用格：4 列网格（「心情日历」入口已移除，第 4 格留空，其余图标位置不变） */
 .home-swiper-page.page-1 .home-apps-grid {
@@ -2141,6 +2151,12 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
 .daily-lib-text { flex:1; min-width:0; font-size:12px; line-height:1.5; color:var(--text-primary); word-break:break-word; }
 .daily-lib-del { width:30px; height:30px; min-width:30px; min-height:30px; border-radius:50%; background:transparent; color:var(--text-secondary); flex-shrink:0; }
 .daily-lib-empty { font-size:12px; color:var(--text-secondary); padding:8px 0; line-height:1.6; }
+.daily-lib-group { margin-top:12px; border-top:1px solid var(--border-color); padding-top:10px; }
+.daily-lib-group-head { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:0; padding:4px 0; background:transparent; color:var(--text-secondary); font-size:13px; text-align:left; }
+.daily-lib-group-head b { color:var(--text-primary); font-weight:600; margin-left:4px; }
+.daily-lib-group-arrow { transition:transform .2s ease; }
+.daily-lib-group-arrow.open { transform:rotate(90deg); }
+.daily-comments-toggle { display:block; width:100%; min-height:0; margin-top:8px; padding:6px 0; background:transparent; color:var(--theme-color); font-size:12px; text-align:left; }
 .daily-deco-grid { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
 .daily-deco-item { position:relative; width:64px; height:64px; border-radius:12px; overflow:hidden; background:var(--theme-light); }
 .daily-deco-item img { width:100%; height:100%; object-fit:cover; }
@@ -2417,12 +2433,35 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
               </div>
             </div>
 
+            <!-- ========== 第三页：常用入口（复用同一套桌面网格） ========== -->
+            <div class="home-swiper-page page-3">
+              <div class="home-apps-grid">
+                <button class="app-cell" onclick="openMyStickers()" title="我的表情包">
+                  <span class="app-tile"><svg class="i"><use href="#icon-smile"/></svg></span>
+                  <span class="app-name">表情包</span>
+                </button>
+                <button class="app-cell" onclick="openPage('page-wallet')" title="钱包">
+                  <span class="app-tile"><svg class="i"><use href="#icon-receipt"/></svg></span>
+                  <span class="app-name">钱包</span>
+                </button>
+                <button class="app-cell" onclick="openPage('page-setting')" title="设置">
+                  <span class="app-tile"><svg class="i"><use href="#icon-cog"/></svg></span>
+                  <span class="app-name">设置</span>
+                </button>
+                <button class="app-cell" onclick="openPage('page-me')" title="我的">
+                  <span class="app-tile"><svg class="i"><use href="#icon-user"/></svg></span>
+                  <span class="app-name">我的</span>
+                </button>
+              </div>
+            </div>
+
           </div>
         </div>
 
         <!-- 底部分页指示小圆点 -->
         <div class="home-dots">
           <span class="dot active"></span>
+          <span class="dot"></span>
           <span class="dot"></span>
         </div>
 
@@ -2998,22 +3037,19 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
         </div>
 
         <div class="list-section-title">联系人动态</div>
-        <div class="daily-settings-card">
-          <div class="daily-setting-label"><span>每位联系人每天发布概率</span><b id="daily-post-chance-label">30%</b></div>
-          <input class="daily-range" type="range" id="daily-post-chance" min="0" max="100" step="5" value="30" oninput="dailyPostChanceInput(this)" onchange="dailySavePostSettings()">
-          <div class="daily-setting-label" style="margin-top:12px;"><span>每位联系人每天最多条数</span><b id="daily-post-max-label">2 条</b></div>
-          <input class="daily-range" type="range" id="daily-post-max" min="1" max="5" step="1" value="2" oninput="dailyPostMaxInput(this)" onchange="dailySavePostSettings()">
-        </div>
-        <div class="daily-settings-card">
-          <div class="daily-setting-label"><span>动态内容库</span><b id="daily-lib-count">0 条</b></div>
-          <div class="daily-lib-input-row">
-            <input class="input" id="daily-lib-input" maxlength="200" placeholder="输入一条联系人可发的动态">
-            <button class="btn" type="button" onclick="dailyAddLibraryText()">添加</button>
+        <div class="setting-list">
+          <div class="setting-item" onclick="openDailyPostSettings()">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-chat"/></svg></span><span>联系人动态设置</span></div>
+            <span class="setting-arrow" id="daily-entry-post-desc">30% · 每天最多 2 条</span>
           </div>
-          <div class="daily-lib-actions">
-            <button class="btn btn-ghost" type="button" onclick="document.getElementById('daily-lib-file').click()">上传图片</button>
+          <div class="setting-item" onclick="openDailyContentLib()">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-storage"/></svg></span><span>联系人动态内容库</span></div>
+            <span class="setting-arrow" id="daily-entry-lib-desc">0 位联系人 · 0 条内容</span>
           </div>
-          <div class="daily-lib-list" id="daily-lib-list"></div>
+          <div class="setting-item" onclick="openDailyDecoLib()">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-palette"/></svg></span><span>联系人装饰库</span></div>
+            <span class="setting-arrow" id="daily-entry-deco-desc">0 张</span>
+          </div>
         </div>
 
         <div class="list-section-title">联系人主页</div>
@@ -3027,15 +3063,50 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
             <span class="setting-arrow daily-deco-count" id="daily-deco-count">0 张</span>
           </div>
         </div>
+        <div class="daily-settings-note">联系人每天按概率决定是否发布、发几条；动态只从各自的「动态内容库」随机取用，评论与回复使用各自的字卡库；主页装饰只从「联系人装饰库」随机分配，和你的主页互不影响。</div>
+      </div>
+
+      <!-- ========== 联系人动态设置 ========== -->
+      <div class="page" id="page-daily-post-settings">
+        <div class="top-bar">
+          <button class="chat-header-back" onclick="backFromDailyPostSettings()"><svg class="i"><use href="#icon-back"/></svg></button>
+          <div class="top-bar-title grow">联系人动态设置</div>
+        </div>
+        <div class="list-section-title">发布频率</div>
         <div class="daily-settings-card">
-          <div class="daily-setting-label"><span>联系人装饰库</span><b id="daily-deco-lib-count">0 张</b></div>
+          <div class="daily-setting-label"><span>每位联系人每天发布概率</span><b id="daily-post-chance-label">30%</b></div>
+          <input class="daily-range" type="range" id="daily-post-chance" min="0" max="100" step="5" value="30" oninput="dailyPostChanceInput(this)" onchange="dailySavePostSettings()">
+          <div class="daily-setting-label" style="margin-top:12px;"><span>每位联系人每天最多条数</span><b id="daily-post-max-label">2 条</b></div>
+          <input class="daily-range" type="range" id="daily-post-max" min="1" max="5" step="1" value="2" oninput="dailyPostMaxInput(this)" onchange="dailySavePostSettings()">
+        </div>
+        <div class="daily-settings-note">每位联系人每天按此概率决定是否发布，发布时从自己的内容库里随机取 1 到「最多条数」条。</div>
+      </div>
+
+      <!-- ========== 联系人动态内容库 ========== -->
+      <div class="page" id="page-daily-content-lib">
+        <div class="top-bar">
+          <button class="chat-header-back" onclick="backFromDailyContentLib()"><svg class="i"><use href="#icon-back"/></svg></button>
+          <div class="top-bar-title grow" id="daily-content-lib-title">联系人动态内容库</div>
+        </div>
+        <div style="padding:0 0 20px;" id="daily-content-lib-body"></div>
+        <input type="file" accept="image/*" id="daily-lib-file" class="hide" multiple onchange="dailyUploadLibraryImage(this)">
+      </div>
+
+      <!-- ========== 联系人装饰库 ========== -->
+      <div class="page" id="page-daily-deco-lib">
+        <div class="top-bar">
+          <button class="chat-header-back" onclick="backFromDailyDecoLib()"><svg class="i"><use href="#icon-back"/></svg></button>
+          <div class="top-bar-title grow">联系人装饰库</div>
+        </div>
+        <div class="list-section-title">装饰素材</div>
+        <div class="daily-settings-card">
+          <div class="daily-setting-label"><span>已上传装饰</span><b id="daily-deco-lib-count">0 张</b></div>
           <div class="daily-lib-actions">
             <button class="btn btn-ghost" type="button" onclick="document.getElementById('daily-deco-file').click()">上传装饰图片</button>
           </div>
           <div class="daily-deco-grid" id="daily-deco-lib-list"></div>
         </div>
-        <div class="daily-settings-note">联系人每天按概率决定是否发布、发几条；动态只从「动态内容库」随机取用，评论与回复使用各自的字卡库；主页装饰只从「联系人装饰库」随机分配，和你的主页互不影响。</div>
-        <input type="file" accept="image/*" id="daily-lib-file" class="hide" multiple onchange="dailyUploadLibraryImage(this)">
+        <div class="daily-settings-note">这里上传的图片只会作为联系人主页的装饰素材，可随时删除。</div>
         <input type="file" accept="image/*" id="daily-deco-file" class="hide" multiple onchange="dailyAddDecoImage(this)">
       </div>
 

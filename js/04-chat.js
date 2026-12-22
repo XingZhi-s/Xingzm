@@ -724,6 +724,20 @@ export async function sendMessageCore({ type, content, choice, replyTo }) {
   };
   c.messages.push(msg);
 
+  // 联系人收藏我发送的表情包：按该联系人设置的概率收进 Ta 的表情库
+  if (type === 'sticker' && content) {
+    try {
+      const s = c.settings || {};
+      const rate = Number.isFinite(Number(s.stickerCollectRate)) ? Math.max(0, Math.min(100, Number(s.stickerCollectRate))) : 30;
+      if (s.stickerCollect !== false && Math.random() * 100 < rate) {
+        c.stickers = c.stickers || [];
+        if (c.stickers.length < 200 && !c.stickers.some(x => x.data === content)) {
+          c.stickers.push({ id: uid(), name: '', data: content });
+        }
+      }
+    } catch (e) { /* 收藏失败不影响发送 */ }
+  }
+
   // 2) 分节：连续我发出的消息 1~2 条独立，≥3 条每 3 条一节（第 3/6/9…条到达时合并成节）
   const msgs = c.messages;
   let runStart = msgs.length - 1;

@@ -187,6 +187,11 @@ export async function renderContactSetting(id) {
       </div>`;
   }).join('');
   const autoMode = c.statusAuto !== false;
+  // 表情包收藏：只影响「我发出去的表情包被 Ta 收藏」，不改变 Ta 原本的回复逻辑
+  const stickerCollectOn = c.settings.stickerCollect !== false;
+  const stickerCollectRate = Number.isFinite(Number(c.settings.stickerCollectRate))
+    ? Math.max(0, Math.min(100, Math.round(Number(c.settings.stickerCollectRate))))
+    : 30;
   // 钱包与红包：只保留一行入口，具体参数在独立二级页（15-wallet.js）
   const walletEntryHtml = `
     <div class="cs-section">
@@ -400,6 +405,24 @@ export async function renderContactSetting(id) {
       <div class="section-title"><svg class="i i-sm" style="margin-right:4px;"><use href="#icon-search"/></svg> 聊天记录</div>
       <div class="cs-card">
         <button class="btn btn-outline" style="width:100%;" onclick="csSearchChat()"><svg class="i i-sm"><use href="#icon-search"/></svg> 聊天记录查询</button>
+      </div>
+    </div>
+
+    <div class="cs-section">
+      <div class="section-title"><svg class="i i-sm" style="margin-right:4px;"><use href="#icon-smile"/></svg> 表情包收藏</div>
+      <div class="cs-card">
+        <div class="cs-row cs-row-switch">
+          <span class="cs-label">收藏我发送的表情包</span>
+          <span class="cs-value">
+            <div class="switch ${stickerCollectOn ? 'on' : ''}" onclick="csToggleStickerCollect()"></div>
+          </span>
+        </div>
+        <div class="cs-row">
+          <span class="cs-label">收藏概率</span>
+          <span class="cs-value" style="text-align:right;"><b id="cs-sticker-rate-label">${stickerCollectRate}%</b></span>
+        </div>
+        <input class="daily-range" type="range" id="cs-sticker-rate" min="0" max="100" step="1" value="${stickerCollectRate}" oninput="csStickerCollectRateInput(this)" onchange="csSaveStickerCollectRate()">
+        <div class="cs-hint">我每发一次表情包，Ta 按此概率收进自己的表情库，之后可能在聊天里使用；Ta 原本发字卡、表情包的逻辑和概率保持不变。</div>
       </div>
     </div>
 
@@ -642,6 +665,33 @@ export async function csToggleProactive() {
   }
   await saveContact(c);
   renderContactSetting(state.currentContactSettingId);
+}
+// 表情包收藏设置（仅联系人收藏我发送的表情包）
+export async function csToggleStickerCollect() {
+  const c = await getContact(state.currentContactSettingId); if (!c) return;
+  c.settings = c.settings || {};
+  c.settings.stickerCollect = !(c.settings.stickerCollect !== false);
+  await saveContact(c);
+  renderContactSetting(c.id);
+  toast(c.settings.stickerCollect ? '已开启收藏我发送的表情包' : '已关闭收藏我发送的表情包');
+}
+export function csStickerCollectRateInput(el) {
+  const label = $('cs-sticker-rate-label');
+  if (el && label) label.textContent = `${Math.max(0, Math.min(100, Math.round(Number(el.value) || 0)))}%`;
+}
+export async function csSaveStickerCollectRate() {
+  const c = await getContact(state.currentContactSettingId); if (!c) return;
+  const el = $('cs-sticker-rate');
+  let v = parseInt(el ? el.value : '', 10);
+  if (isNaN(v)) v = 30;
+  v = Math.max(0, Math.min(100, v));
+  c.settings = c.settings || {};
+  c.settings.stickerCollectRate = v;
+  await saveContact(c);
+  if (el) el.value = String(v);
+  const label = $('cs-sticker-rate-label');
+  if (label) label.textContent = `${v}%`;
+  toast(`表情包收藏概率已保存：${v}%`);
 }
 // 来电概率：0–100 整数，非法/空回落到默认 50；今天还没触发过来电则立即按新概率重掷，已打过则明天生效
 export async function csSaveCallRate() {

@@ -2,13 +2,14 @@
 // 联系人内容零预设：动态、评论、装饰全部来自用户自建内容库 / 字卡库
 // 依赖：01-state.js / 02-core.js / 03-data.js / 17-background.js
 import { state, uid } from './01-state.js';
-import { $, compressImageWebp, dbGet, dbPut, escapeHtml, formatTime, now, pick, randInt, toast } from './02-core.js';
+import { $, compressImageWebp, dbDel, dbGet, dbPut, escapeHtml, formatTime, now, pick, randInt, toast } from './02-core.js';
 import { applyNickname, getAllContacts, getMe, openPage } from './03-data.js';
 import { notifyInteraction } from './17-background.js';
 
 const FEED_KEY = 'daily_feed_v1';
 const PROFILE_KEY = 'daily_profiles_v1';
-const CONTENT_LIB_KEY = 'daily_content_lib_v1';
+const CONTENT_LIB_KEY = 'daily_content_libs_v1';
+const LEGACY_CONTENT_LIB_KEY = 'daily_content_lib_v1';
 const DECO_LIB_KEY = 'daily_deco_lib_v1';
 const MODE_PUBLIC = 'public';
 const MODE_PRIVATE = 'private';
@@ -19,6 +20,10 @@ const DECO_LIB_MAX = 60;
 const MY_BIO_DEFAULT = '把日子过成喜欢的样子。';
 const DEFAULT_POST_CHANCE = 30;
 const DEFAULT_POST_MAX = 2;
+// 我与单个联系人针对同一条动态的互动上限（含联系人的评论与回复，跨天不重置）
+const PAIR_POST_LIMIT = 30;
+// 单条动态默认折叠的互动条数
+const COMMENT_COLLAPSE = 3;
 
 // 仅用于「我的主页」的主题色装饰；联系人主页只使用用户上传的装饰库
 const MY_DECOS = [
@@ -50,6 +55,26 @@ function shuffleArr(list) {
   for (let i = a.length - 1; i > 0; i--) { const j = randInt(0, i); const t = a[i]; a[i] = a[j]; a[j] = t; }
   return a;
 }
+// 我与某位联系人针对同一条动态的互动条数：Ta 的评论 + 我在 Ta 动态下的评论 / 回复
+function pairPostCount(post, cid, name = '') {
+  let n = 0;
+  const authorId = (post.author && post.author.id) || '';
+  for (const cm of post.comments || []) {
+    if (cm.cid === cid) n++;
+    else if (cm.cid === 'me' && (authorId === cid || (name && cm.replyToName === name))) n++;
+  }
+  return n;
+}
+// 上限用「累计计数」保证评论被截断后也不会重新放开
+function pairUsedCount(post, cid, name = '') {
+  const stored = Number(post.pairCounts && post.pairCounts[cid]) || 0;
+  return Math.max(stored, pairPostCount(post, cid, name));
+}
+function bumpPairCount(post, cid) {
+  if (!cid) return;
+  post.pairCounts = post.pairCounts || {};
+  post.pairCounts[cid] = (Number(post.pairCounts[cid]) || 0) + 1;
+}
 
 /* ============ 动态数据 ============ */
 function normalizeFeed(rec) {
@@ -66,6 +91,7 @@ function normalizeFeed(rec) {
     p.likes = Array.isArray(p.likes) ? p.likes : [];
     p.comments = Array.isArray(p.comments) ? p.comments : [];
     p.pending = Array.isArray(p.pending) ? p.pending : [];
+    p.pairCounts = p.pairCounts && typeof p.pairCounts === 'object' ? p.pairCounts : {};
     p.image = typeof p.image === 'string' ? p.image : '';
   }
   return feed;
@@ -106,13 +132,49 @@ function normalizeLib(rec, type) {
       .filter(x => type === 'image' ? !!x.data : (!!x.text || !!x.data))
   };
 }
-async function loadContentLib() {
+async function loadContentLibs() {
   let rec = null;
   try { rec = await dbGet('meta', CONTENT_LIB_KEY); } catch (e) { rec = null; }
-  return normalizeLib(rec, 'content');
+  if (!rec) rec = await migrateLegacyContentLib();
+  const src = rec && rec.libs && typeof rec.libs === 'object' ? rec.libs : {};
+  const libs = {};
+  for (const cid of Object.keys(src)) {
+    const items = normalizeLib({ items: src[cid] }, 'content').items;
+    if (items.length) libs[cid] = items;
+  }
+  return { libs };
 }
-async function saveContentLib(lib) {
-  await dbPut('meta', { k: CONTENT_LIB_KEY, items: lib.items.slice(0, CONTENT_LIB_MAX) });
+async function saveContentLibs(all) {
+  const libs = {};
+  for (const cid of Object.keys(all.libs || {})) {
+    const items = (all.libs[cid] || []).slice(0, CONTENT_LIB_MAX);
+    if (items.length) libs[cid] = items;
+  }
+  await dbPut('meta', { k: CONTENT_LIB_KEY, libs });
+}
+// 旧版本只有一份全局内容库：升级后一次性分发给已有联系人，再删除旧记录
+async function migrateLegacyContentLib() {
+  let old = null;
+  try { old = await dbGet('meta', LEGACY_CONTENT_LIB_KEY); } catch (e) { old = null; }
+  const items = normalizeLib(old, 'content').items;
+  const libs = {};
+  if (items.length) {
+    const contacts = await getAllContacts();
+    for (const c of contacts) libs[c.id] = items.map(x => ({ ...x }));
+  }
+  const rec = { k: CONTENT_LIB_KEY, libs };
+  await dbPut('meta', rec);
+  if (old) { try { await dbDel('meta', LEGACY_CONTENT_LIB_KEY); } catch (e) {} }
+  return rec;
+}
+async function loadContactContentLib(cid) {
+  const all = await loadContentLibs();
+  return { items: all.libs[cid] || [] };
+}
+async function saveContactContentLib(cid, lib) {
+  const all = await loadContentLibs();
+  all.libs[cid] = (lib.items || []).slice(0, CONTENT_LIB_MAX);
+  await saveContentLibs(all);
 }
 async function loadDecoLib() {
   let rec = null;
@@ -267,6 +329,7 @@ function applyInteraction(feed, post, item) {
   }
   const text = (item.text || '').trim();
   if (!text) return '';
+  if (pairUsedCount(post, item.cid, item.name) >= PAIR_POST_LIMIT) return '';
   let replyToName = '';
   if (item.action === 'reply') {
     replyToName = item.replyToName || '我';
@@ -283,6 +346,7 @@ function applyInteraction(feed, post, item) {
     ts: now(),
     replyToName
   });
+  bumpPairCount(post, item.cid);
   post.comments = post.comments.slice(-40);
   return mine ? '评论了你的动态：' + text : '';
 }
@@ -318,7 +382,7 @@ export async function ensureDailyFeed(t = now()) {
   state._dailyMode = feed.mode;
   const contacts = await getAllContacts();
   const profiles = await loadProfiles();
-  const lib = await loadContentLib();
+  const contentLibs = await loadContentLibs();
   let changed = settlePending(feed, t);
   const today = dayKey(t);
   const chance = clamp(profiles.postChance, 0, 100);
@@ -336,11 +400,12 @@ export async function ensureDailyFeed(t = now()) {
     if (feed.lastPostDay[c.id] === today) continue;
     feed.lastPostDay[c.id] = today;
     changed = true;
-    if (!lib.items.length) continue;
+    const lib = contentLibs.libs[c.id] || [];
+    if (!lib.length) continue;
     if (Math.random() * 100 >= chance) continue;
     const count = randInt(1, maxCount);
     for (let i = 0; i < count; i++) {
-      const item = pick(lib.items);
+      const item = pick(lib);
       if (!item) break;
       const span = Math.max(1, Math.floor((t - startMs) / 1000));
       const ts = Math.min(t, startMs + randInt(0, span) * 1000);
@@ -392,6 +457,9 @@ function visibleLikes(post, feed) {
   if (feed.mode !== MODE_SELECTED) return list;
   return list.filter(x => x.cid === 'me' || contactSeesPost(post, x.cid, feed));
 }
+function isCommentsExpanded(postId) {
+  return !!(state._dailyExpanded && state._dailyExpanded.has(postId));
+}
 function commentRowHtml(cm) {
   return `<div class="daily-comment">
     <img class="daily-c-avatar" src="${escapeHtml(avatarOf(cm))}" alt="">
@@ -418,9 +486,12 @@ function postHtml(post, feed, myAvatar = '') {
     }
   }
   let commentsHtml = '';
+  const commentTotal = comments.length;
+  const expanded = isCommentsExpanded(post.id);
+  const shownComments = commentTotal > COMMENT_COLLAPSE && !expanded ? comments.slice(-COMMENT_COLLAPSE) : comments;
   if (feed.mode === MODE_PRIVATE) {
     const groups = new Map();
-    for (const cm of comments) {
+    for (const cm of shownComments) {
       const k = cm.cid || cm.name;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(cm);
@@ -433,8 +504,11 @@ function postHtml(post, feed, myAvatar = '') {
       </div>`;
     }).join('');
   } else {
-    commentsHtml = comments.map(commentRowHtml).join('');
+    commentsHtml = shownComments.map(commentRowHtml).join('');
   }
+  const commentToggleHtml = commentTotal > COMMENT_COLLAPSE
+    ? `<button class="daily-comments-toggle" type="button" onclick="toggleDailyComments('${escapeHtml(post.id)}')">${expanded ? '收起互动' : `展开全部 ${commentTotal} 条互动`}</button>`
+    : '';
   const myLike = (post.likes || []).some(x => x.cid === 'me');
   return `<div class="daily-card" data-postid="${escapeHtml(post.id)}">
     <div class="daily-head daily-head-click" onclick="openDailyProfile('${escapeHtml(authorId)}')" title="查看主页">
@@ -462,6 +536,7 @@ function postHtml(post, feed, myAvatar = '') {
       <button class="btn daily-comment-send" type="button" onclick="sendDailyComment('${escapeHtml(post.id)}')">发送</button>
     </div>
     ${commentsHtml ? `<div class="daily-comments">${commentsHtml}</div>` : ''}
+    ${commentToggleHtml}
   </div>`;
 }
 export async function renderDailyPage() {
@@ -560,6 +635,13 @@ export function toggleDailyCommentBox(postId) {
     if (inp) { try { inp.focus(); } catch (e) {} }
   }
 }
+export function toggleDailyComments(postId) {
+  if (!state._dailyExpanded) state._dailyExpanded = new Set();
+  if (state._dailyExpanded.has(postId)) state._dailyExpanded.delete(postId);
+  else state._dailyExpanded.add(postId);
+  if (state.lastPage === 'page-daily-profile') renderDailyProfile();
+  else renderDailyPage();
+}
 export async function sendDailyComment(postId) {
   const input = $('daily-comment-input-' + postId);
   if (!input) return;
@@ -568,10 +650,16 @@ export async function sendDailyComment(postId) {
   const feed = await loadFeed();
   const post = feed.posts.find(p => p.id === postId);
   if (!post) return;
+  // 我与该联系人在这条动态下的互动已达上限：不再追加（含对方回复）
+  if (post.author && post.author.id !== 'me' && pairUsedCount(post, post.author.id, post.author.name) >= PAIR_POST_LIMIT) {
+    toast(`这条动态下和 Ta 的互动已达 ${PAIR_POST_LIMIT} 条上限`);
+    return;
+  }
   const me = await getMe();
   post.comments.push({
     id: uid(), cid: 'me', name: me.name || '我', avatar: me.avatar || '', text, ts: now(), replyToName: ''
   });
+  if (post.author && post.author.id !== 'me') bumpPairCount(post, post.author.id);
   post.comments = post.comments.slice(-40);
   input.value = '';
   // 联系人可能用字卡库里的内容回复我的留言
@@ -579,7 +667,7 @@ export async function sendDailyComment(postId) {
     const contacts = await getAllContacts();
     const author = contacts.find(c => c.id === post.author.id);
     const replyText = author ? await pickCommentText(author) : '';
-    if (replyText && Math.random() < 0.7) {
+    if (replyText && Math.random() < 0.7 && pairUsedCount(post, author.id, author.name) < PAIR_POST_LIMIT) {
       post.pending.push({
         id: uid(), cid: post.author.id, name: post.author.name, avatar: post.author.avatar || '',
         action: 'reply', text: replyText, replyToName: '我', at: now() + randInt(30, 300) * 1000
@@ -741,15 +829,14 @@ export async function openDailySettings() {
 export function backFromDailySettings() {
   openPage(state._dailySettingsFrom || 'page-me');
 }
-function libListHtml(items) {
-  if (!items.length) return '<div class="daily-lib-empty">内容库还是空的，先添加一条吧</div>';
-  return items.slice().reverse().map(item => `<div class="daily-lib-item">
+function libItemHtml(item) {
+  return `<div class="daily-lib-item">
     ${item.type === 'image'
       ? `<img src="${escapeHtml(item.data)}" alt="">`
       : '<span class="daily-lib-type"><svg class="i i-sm"><use href="#icon-chat"/></svg></span>'}
     <div class="daily-lib-text">${item.type === 'image' ? '图片动态' : escapeHtml(item.text)}</div>
     <button class="daily-lib-del" type="button" onclick="dailyDeleteLibraryItem('${escapeHtml(item.id)}')" title="删除"><svg class="i i-sm"><use href="#icon-trash"/></svg></button>
-  </div>`).join('');
+  </div>`;
 }
 function decoListHtml(items) {
   if (!items.length) return '<div class="daily-lib-empty">装饰库还是空的，先上传一张图片吧</div>';
@@ -758,11 +845,12 @@ function decoListHtml(items) {
     <button class="daily-deco-del" type="button" onclick="dailyDeleteDecoItem('${escapeHtml(item.id)}')" title="删除"><svg class="i i-sm"><use href="#icon-close"/></svg></button>
   </div>`).join('');
 }
+// 总设置：只保留可见性、我的主页、联系人主页，以及三个独立入口
 export async function renderDailySettings() {
   const feed = await loadFeed();
   const profiles = await ensureDailyProfiles();
   const contacts = await getAllContacts();
-  const contentLib = await loadContentLib();
+  const contentLibs = await loadContentLibs();
   const decoLib = await loadDecoLib();
   const modeBox = $('daily-settings-mode');
   if (modeBox) {
@@ -784,30 +872,23 @@ export async function renderDailySettings() {
       picker.innerHTML = '<div class="daily-lib-empty">还没有联系人</div>';
     }
   }
-  const chance = $('daily-post-chance');
-  if (chance) chance.value = String(profiles.postChance);
-  const chanceLabel = $('daily-post-chance-label');
-  if (chanceLabel) chanceLabel.textContent = `${profiles.postChance}%`;
-  const max = $('daily-post-max');
-  if (max) max.value = String(profiles.postMax);
-  const maxLabel = $('daily-post-max-label');
-  if (maxLabel) maxLabel.textContent = `${profiles.postMax} 条`;
-  const libCount = $('daily-lib-count');
-  if (libCount) libCount.textContent = `${contentLib.items.length} 条`;
-  const libList = $('daily-lib-list');
-  if (libList) libList.innerHTML = libListHtml(contentLib.items);
+  const postDesc = $('daily-entry-post-desc');
+  if (postDesc) postDesc.textContent = `${profiles.postChance}% · 每天最多 ${profiles.postMax} 条`;
+  const libTotal = Object.keys(contentLibs.libs).reduce((s, cid) => s + contentLibs.libs[cid].length, 0);
+  const libDesc = $('daily-entry-lib-desc');
+  if (libDesc) libDesc.textContent = `${contacts.length} 位联系人 · ${libTotal} 条内容`;
   const decoCount = $('daily-deco-count');
   if (decoCount) decoCount.textContent = `${decoLib.items.length} 张`;
-  const decoLibCount = $('daily-deco-lib-count');
-  if (decoLibCount) decoLibCount.textContent = `${decoLib.items.length} 张`;
-  const decoList = $('daily-deco-lib-list');
-  if (decoList) decoList.innerHTML = decoListHtml(decoLib.items);
+  const decoEntryDesc = $('daily-entry-deco-desc');
+  if (decoEntryDesc) decoEntryDesc.textContent = `${decoLib.items.length} 张`;
   const sw = $('daily-auto-deco-switch');
   if (sw) {
     sw.classList.toggle('on', !!profiles.autoDeco);
     sw.setAttribute('aria-checked', profiles.autoDeco ? 'true' : 'false');
   }
 }
+
+/* ---- 联系人动态设置 ---- */
 export function toggleDailyVisibleContact(cid) {
   (async () => {
     const feed = await loadFeed();
@@ -843,6 +924,19 @@ export async function shuffleContactDecos() {
   await renderDailySettings();
   toast('已为联系人换一批装饰');
 }
+export function openDailyPostSettings() { openPage('page-daily-post-settings'); }
+export function backFromDailyPostSettings() { openPage('page-daily-settings'); }
+export async function renderDailyPostSettings() {
+  const profiles = await ensureDailyProfiles();
+  const chance = $('daily-post-chance');
+  if (chance) chance.value = String(profiles.postChance);
+  const chanceLabel = $('daily-post-chance-label');
+  if (chanceLabel) chanceLabel.textContent = `${profiles.postChance}%`;
+  const max = $('daily-post-max');
+  if (max) max.value = String(profiles.postMax);
+  const maxLabel = $('daily-post-max-label');
+  if (maxLabel) maxLabel.textContent = `${profiles.postMax} 条`;
+}
 export function dailyPostChanceInput(el) {
   const label = $('daily-post-chance-label');
   if (label && el) label.textContent = `${clamp(el.value, 0, 100)}%`;
@@ -860,44 +954,101 @@ export async function dailySavePostSettings() {
   await saveProfiles(profiles);
   toast('联系人发布设置已保存');
 }
-export async function dailyAddLibraryText() {
-  const input = $('daily-lib-input');
-  if (!input) return;
-  const text = input.value.trim();
-  if (!text) { toast('先输入一条内容'); return; }
-  const lib = await loadContentLib();
-  if (lib.items.length >= CONTENT_LIB_MAX) { toast('内容库已满'); return; }
-  lib.items.push({ id: uid(), type: 'text', text: text.slice(0, 200), data: '', ts: now() });
-  await saveContentLib(lib);
-  input.value = '';
-  await renderDailySettings();
-  toast('已加入动态内容库');
+
+/* ---- 联系人动态内容库：先选联系人，再看 / 管理该联系人的内容 ---- */
+function isLibGroupOpen(type) {
+  return !state._dailyLibOpen || state._dailyLibOpen[type] !== false;
 }
-export async function dailyUploadLibraryImage(input) {
-  const files = input && input.files ? Array.from(input.files) : [];
-  if (input) input.value = '';
-  if (!files.length) return;
-  const lib = await loadContentLib();
-  let added = 0;
-  for (const file of files) {
-    if (lib.items.length >= CONTENT_LIB_MAX) break;
-    try {
-      const data = await compressImageWebp(file, 1080, 0.82);
-      lib.items.push({ id: uid(), type: 'image', text: '', data, ts: now() });
-      added++;
-    } catch (e) {}
+export function toggleDailyLibGroup(type) {
+  state._dailyLibOpen = state._dailyLibOpen || { text: true, image: true };
+  state._dailyLibOpen[type] = !isLibGroupOpen(type);
+  renderDailyContentLib();
+}
+export async function openDailyContentLib() {
+  state._dailyLibCid = '';
+  openPage('page-daily-content-lib');
+}
+export function backFromDailyContentLib() {
+  if (state._dailyLibCid) {
+    state._dailyLibCid = '';
+    renderDailyContentLib();
+    return;
   }
-  if (!added) { toast('图片处理失败'); return; }
-  await saveContentLib(lib);
-  await renderDailySettings();
-  toast(`已加入 ${added} 张图片`);
+  openPage('page-daily-settings');
 }
-export async function dailyDeleteLibraryItem(id) {
-  const lib = await loadContentLib();
-  lib.items = lib.items.filter(x => x.id !== id);
-  await saveContentLib(lib);
-  await renderDailySettings();
-  toast('已删除');
+export async function openDailyContentLibFor(cid) {
+  state._dailyLibCid = cid || '';
+  await renderDailyContentLib();
+}
+function libGroupHtml(type, items) {
+  const open = isLibGroupOpen(type);
+  const title = type === 'text' ? '文字内容' : '图片内容';
+  const unit = type === 'text' ? '条' : '张';
+  return `<div class="daily-lib-group">
+    <button class="daily-lib-group-head" type="button" onclick="toggleDailyLibGroup('${type}')">
+      <span>${title} <b>${items.length} ${unit}</b></span>
+      <svg class="i i-sm daily-lib-group-arrow${open ? ' open' : ''}"><use href="#icon-chevron-right"/></svg>
+    </button>
+    ${open ? `<div class="daily-lib-list">${items.length ? items.slice().reverse().map(libItemHtml).join('') : `<div class="daily-lib-empty">还没有${title}，先添加吧</div>`}</div>` : ''}
+  </div>`;
+}
+export async function renderDailyContentLib() {
+  const title = $('daily-content-lib-title');
+  const body = $('daily-content-lib-body');
+  if (!body) return;
+  const contacts = await getAllContacts();
+  const cid = state._dailyLibCid || '';
+  if (!cid) {
+    if (title) title.textContent = '联系人动态内容库';
+    const contentLibs = await loadContentLibs();
+    body.innerHTML = contacts.length
+      ? `<div class="list-section-title">选择联系人</div>
+        <div class="setting-list">${contacts.map(c => {
+          const count = (contentLibs.libs[c.id] || []).length;
+          return `<div class="setting-item" onclick="openDailyContentLibFor('${escapeHtml(c.id)}')">
+            <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-user"/></svg></span><span>${escapeHtml(c.name)}</span></div>
+            <span class="setting-arrow">${count} 条内容</span>
+          </div>`;
+        }).join('')}</div>
+        <div class="daily-settings-note">每位联系人只从自己名下的内容库发布动态。先选择联系人，再添加文字或批量上传图片。</div>`
+      : '<div class="empty">还没有联系人</div>';
+    return;
+  }
+  const c = contacts.find(x => x.id === cid);
+  if (!c) { state._dailyLibCid = ''; return renderDailyContentLib(); }
+  if (title) title.textContent = `${c.name}的动态内容库`;
+  const lib = await loadContactContentLib(cid);
+  const texts = lib.items.filter(x => x.type !== 'image');
+  const images = lib.items.filter(x => x.type === 'image');
+  body.innerHTML = `<div class="setting-list" style="margin-bottom:14px;">
+      <div class="setting-item" onclick="backFromDailyContentLib()">
+        <div class="setting-label"><span class="setting-icon"><svg class="i"><use href="#icon-back"/></svg></span><span>返回联系人列表</span></div>
+      </div>
+    </div>
+    <div class="daily-settings-card">
+      <div class="daily-setting-label"><span>${escapeHtml(c.name)}的内容库</span><b>${lib.items.length} 条</b></div>
+      <div class="daily-lib-input-row">
+        <input class="input" id="daily-lib-input" maxlength="200" placeholder="输入一条 Ta 可以发的动态">
+        <button class="btn" type="button" onclick="dailyAddLibraryText()">添加</button>
+      </div>
+      <div class="daily-lib-actions">
+        <button class="btn btn-ghost" type="button" onclick="document.getElementById('daily-lib-file').click()">批量上传图片</button>
+      </div>
+      ${libGroupHtml('text', texts)}
+      ${libGroupHtml('image', images)}
+    </div>
+    <div class="daily-settings-note">动态只从该联系人的内容库里随机取用，图片会自动压缩后再保存。</div>`;
+}
+
+/* ---- 联系人装饰库 ---- */
+export function openDailyDecoLib() { openPage('page-daily-deco-lib'); }
+export function backFromDailyDecoLib() { openPage('page-daily-settings'); }
+export async function renderDailyDecoLib() {
+  const lib = await loadDecoLib();
+  const count = $('daily-deco-lib-count');
+  if (count) count.textContent = `${lib.items.length} 张`;
+  const list = $('daily-deco-lib-list');
+  if (list) list.innerHTML = decoListHtml(lib.items);
 }
 export async function dailyAddDecoImage(input) {
   const files = input && input.files ? Array.from(input.files) : [];
@@ -916,7 +1067,7 @@ export async function dailyAddDecoImage(input) {
   if (!added) { toast('图片处理失败'); return; }
   await saveDecoLib(lib);
   await ensureDailyProfiles();
-  await renderDailySettings();
+  await renderDailyDecoLib();
   toast(`已加入 ${added} 张装饰`);
 }
 export async function dailyDeleteDecoItem(id) {
@@ -924,8 +1075,53 @@ export async function dailyDeleteDecoItem(id) {
   lib.items = lib.items.filter(x => x.id !== id);
   await saveDecoLib(lib);
   await ensureDailyProfiles();
-  await renderDailySettings();
+  await renderDailyDecoLib();
   toast('已删除装饰');
+}
+export async function dailyAddLibraryText() {
+  const cid = state._dailyLibCid;
+  if (!cid) { toast('先选择联系人'); return; }
+  const input = $('daily-lib-input');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) { toast('先输入一条内容'); return; }
+  const lib = await loadContactContentLib(cid);
+  if (lib.items.length >= CONTENT_LIB_MAX) { toast('内容库已满'); return; }
+  lib.items.push({ id: uid(), type: 'text', text: text.slice(0, 200), data: '', ts: now() });
+  await saveContactContentLib(cid, lib);
+  input.value = '';
+  await renderDailyContentLib();
+  toast('已加入动态内容库');
+}
+export async function dailyUploadLibraryImage(input) {
+  const cid = state._dailyLibCid;
+  if (!cid) { toast('先选择联系人'); return; }
+  const files = input && input.files ? Array.from(input.files) : [];
+  if (input) input.value = '';
+  if (!files.length) return;
+  const lib = await loadContactContentLib(cid);
+  let added = 0;
+  for (const file of files) {
+    if (lib.items.length >= CONTENT_LIB_MAX) break;
+    try {
+      const data = await compressImageWebp(file, 1080, 0.82);
+      lib.items.push({ id: uid(), type: 'image', text: '', data, ts: now() });
+      added++;
+    } catch (e) {}
+  }
+  if (!added) { toast('图片处理失败'); return; }
+  await saveContactContentLib(cid, lib);
+  await renderDailyContentLib();
+  toast(`已加入 ${added} 张图片`);
+}
+export async function dailyDeleteLibraryItem(id) {
+  const cid = state._dailyLibCid;
+  if (!cid) return;
+  const lib = await loadContactContentLib(cid);
+  lib.items = lib.items.filter(x => x.id !== id);
+  await saveContactContentLib(cid, lib);
+  await renderDailyContentLib();
+  toast('已删除');
 }
 // 由周期检查 / 回到前台调用
 export async function refreshDailyFeed() {

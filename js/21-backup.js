@@ -556,18 +556,20 @@ const MODULES = {
     }
   },
 
-  /* ---- 阅读：书籍 ---- */
-  'reader-books': {
-    name: '阅读 · 书籍',
+  /* ---- 阅读：书籍 + 进度 + 笔记（同一个文件） ---- */
+  reader: {
+    name: '阅读 · 书籍与笔记',
     icon: 'icon-book',
-    desc: '书架中的书与阅读进度（不含笔记）',
-    notice: '同一本书会以文件内容覆盖，阅读进度按书合并；笔记不受影响。',
+    desc: '书架中的书、阅读进度与阅读时写下的笔记一起备份',
+    notice: '同一本书会以文件内容覆盖，阅读进度与笔记按标识合并；笔记会写回原来的书籍与页码位置。',
     async collect() {
       const books = await dbGet('meta', 'reader_books');
       const prog = await dbGet('meta', 'reader_progress');
+      const notes = await dbGet('meta', 'reader_notes');
       return {
         books: (books && Array.isArray(books.list)) ? books.list : [],
-        progress: (prog && isObj(prog.map)) ? prog.map : {}
+        progress: (prog && isObj(prog.map)) ? prog.map : {},
+        notes: (notes && Array.isArray(notes.list)) ? notes.list : []
       };
     },
     normalize(p) {
@@ -585,72 +587,61 @@ const MODULES = {
           progress[id] = Math.floor(v);
         }
       }
-      return { books, progress };
-    },
-    keys() {
-      return [
-        { store: 'meta', key: 'reader_books' },
-        { store: 'meta', key: 'reader_progress' }
-      ];
-    },
-    async apply(p) {
-      const rec = await dbGet('meta', 'reader_books');
-      const cur = (rec && Array.isArray(rec.list)) ? rec.list : [];
-      const map = new Map(cur.map(b => [b.id, b]));
-      let added = 0, updated = 0;
-      for (const b of p.books) {
-        if (map.has(b.id)) { updated++; const idx = cur.findIndex(x => x.id === b.id); if (idx >= 0) cur[idx] = b; }
-        else { cur.push(b); added++; }
-      }
-      await dbPut('meta', { k: 'reader_books', list: cur });
-      const prec = await dbGet('meta', 'reader_progress');
-      const pmap = (prec && isObj(prec.map)) ? { ...prec.map } : {};
-      let pcount = 0;
-      for (const [id, v] of Object.entries(p.progress)) {
-        if (!map.has(id) && !p.books.some(b => b.id === id)) continue;
-        pmap[id] = v; pcount++;
-      }
-      await dbPut('meta', { k: 'reader_progress', map: pmap });
-      return [`书籍已恢复：新增 ${added} 本，覆盖 ${updated} 本，进度 ${pcount} 条`];
-    }
-  },
-
-  /* ---- 阅读：笔记 ---- */
-  'reader-notes': {
-    name: '阅读 · 笔记',
-    icon: 'icon-pencil',
-    desc: '阅读时写下的摘抄与笔记（不含书籍正文）',
-    notice: '笔记按标识合并，不删除现有笔记；若对应书籍不存在，笔记仍会保留。',
-    async collect() {
-      const r = await dbGet('meta', 'reader_notes');
-      return { list: (r && Array.isArray(r.list)) ? r.list : [] };
-    },
-    normalize(p) {
-      if (!isObj(p) || !Array.isArray(p.list)) fail('缺少阅读笔记');
-      return {
-        list: eachItem(p.list, '阅读笔记', n => {
+      let notes = [];
+      if (p.notes != null) {
+        notes = eachItem(p.notes, '阅读笔记', n => {
           if (!isId(n.id) || !isId(n.bookId) || !isStr(n.quote) || !isStr(n.note)) fail('笔记条目格式错误');
           return {
             id: n.id, bookId: n.bookId, quote: n.quote, note: n.note,
             timestamp: isNum(n.timestamp) ? n.timestamp : now(),
             pageIndex: isNum(n.pageIndex) ? Math.max(0, Math.floor(n.pageIndex)) : 0
           };
-        })
-      };
-    },
-    keys() { return [{ store: 'meta', key: 'reader_notes' }]; },
-    async apply(p) {
-      const r = await dbGet('meta', 'reader_notes');
-      const cur = (r && Array.isArray(r.list)) ? r.list : [];
-      const ids = new Set(cur.map(n => n.id));
-      let add = 0;
-      for (const n of p.list) {
-        if (ids.has(n.id)) continue;
-        cur.push(n); ids.add(n.id); add++;
+        });
       }
-      cur.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      await dbPut('meta', { k: 'reader_notes', list: cur });
-      return [`阅读笔记已恢复（新增 ${add} 条，当前共 ${cur.length} 条）`];
+      return { books, progress, notes };
+    },
+    keys() {
+      return [
+        { store: 'meta', key: 'reader_books' },
+        { store: 'meta', key: 'reader_progress' },
+        { store: 'meta', key: 'reader_notes' }
+      ];
+    },
+    async apply(p) {
+      const rec = await dbGet('meta', 'reader_books');
+      const cur = (rec && Array.isArray(rec.list)) ? rec.list : [];
+      const curMap = new Map(cur.map(b => [b.id, b]));
+      let added = 0, updated = 0;
+      for (const b of p.books) {
+        if (curMap.has(b.id)) { updated++; const idx = cur.findIndex(x => x.id === b.id); if (idx >= 0) cur[idx] = b; }
+        else { cur.push(b); added++; }
+      }
+      await dbPut('meta', { k: 'reader_books', list: cur });
+      const allIds = new Set(cur.map(b => b.id));
+      const prec = await dbGet('meta', 'reader_progress');
+      const pmap = (prec && isObj(prec.map)) ? { ...prec.map } : {};
+      let pcount = 0;
+      for (const [id, v] of Object.entries(p.progress)) {
+        if (!allIds.has(id)) continue;
+        pmap[id] = v; pcount++;
+      }
+      await dbPut('meta', { k: 'reader_progress', map: pmap });
+      const nrec = await dbGet('meta', 'reader_notes');
+      const ncur = (nrec && Array.isArray(nrec.list)) ? nrec.list : [];
+      const nMap = new Map(ncur.map(n => [n.id, n]));
+      let nAdd = 0, nUpd = 0;
+      for (const n of p.notes) {
+        if (nMap.has(n.id)) {
+          nUpd++;
+          const idx = ncur.findIndex(x => x.id === n.id);
+          if (idx >= 0) ncur[idx] = n;
+        } else {
+          ncur.push(n); nMap.set(n.id, n); nAdd++;
+        }
+      }
+      ncur.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      await dbPut('meta', { k: 'reader_notes', list: ncur });
+      return [`阅读已恢复：新增 ${added} 本、覆盖 ${updated} 本，进度 ${pcount} 条，笔记新增 ${nAdd} 条、更新 ${nUpd} 条`];
     }
   },
 
@@ -820,7 +811,7 @@ const MODULES = {
 };
 
 // 列表展示顺序
-const MODULE_ORDER = ['home', 'beautify', 'contacts', 'letters', 'me', 'wallet', 'mood', 'inspiration', 'divine', 'reader-books', 'reader-notes', 'period', 'daily', 'reminders', 'settings'];
+const MODULE_ORDER = ['home', 'beautify', 'contacts', 'letters', 'me', 'wallet', 'mood', 'inspiration', 'divine', 'reader', 'period', 'daily', 'reminders', 'settings'];
 
 /* ============ 导出 ============ */
 export async function featureExport(id) {
@@ -953,7 +944,7 @@ async function refreshUI(id) {
   if (id === 'inspiration') {
     try { const m = await import('./09-mood.js'); m.renderInspirations(); } catch (e) {}
   }
-  if (id === 'reader-books' || id === 'reader-notes') {
+  if (id === 'reader') {
     try { const m = await import('./14-reader.js'); await m.renderReaderShelf(); } catch (e) {}
   }
   if (id === 'period') {
