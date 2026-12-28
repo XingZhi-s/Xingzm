@@ -269,6 +269,19 @@ export async function renderContactSetting(id) {
             <div class="switch ${autoMode?'on':''}" onclick="csToggleStatusAuto()"></div>
           </span>
         </div>
+        <div class="cs-row cs-row-switch">
+          <span class="cs-label">自定义作息表</span>
+          <span class="cs-value">
+            <div class="switch ${c.customSchedule && c.customSchedule.enabled ? 'on' : ''}" onclick="csToggleCustomSchedule()"></div>
+          </span>
+        </div>
+        <div class="cs-row">
+          <span class="cs-label">作息安排</span>
+          <span class="cs-value" style="text-align:right;">
+            <button class="btn-outline btn" style="min-height:34px;padding:6px 14px;" onclick="openScheduleEditor()">${(c.customSchedule && c.customSchedule.rows || []).length} 段 · 编辑</button>
+          </span>
+        </div>
+        <div class="cs-hint">开启自定义作息表后，按设定时间段与概率接管状态切换；关闭时沿用「自动切换」或手动设定的状态。两种模式的回复逻辑不变。</div>
         ${statusRows || '<div style="padding:20px 0;text-align:center;color:var(--text-secondary);">还没有状态，点击下方按钮添加</div>'}
         <button class="btn btn-ghost" style="width:100%;margin-top:10px;" onclick="csAddStatus()">＋ 添加状态</button>
         <div id="cs-status-help" class="status-help hide">
@@ -307,6 +320,12 @@ export async function renderContactSetting(id) {
             </div>
           </span>
         </div>
+        <div class="cs-row">
+          <span class="cs-label">字卡 / 表情包回复占比</span>
+          <span class="cs-value" style="text-align:right;"><b id="cs-sticker-reply-label">${(() => { const v = Number(c.settings.replyStickerRate); return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 50; })()}% 表情包</b></span>
+        </div>
+        <input class="daily-range" type="range" id="cs-sticker-reply" min="0" max="100" step="1" value="${(() => { const v = Number(c.settings.replyStickerRate); return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 50; })()}" oninput="csStickerReplyInput(this)" onchange="csSaveStickerReplyRate()">
+        <div class="cs-hint">表情包占此比例，其余用字卡；只调整两者占比，字卡内容选择与状态逻辑不变。</div>
         <button class="btn" style="width:100%;margin-top:10px;" onclick="csSaveReply()"><svg class="i i-sm" style="margin-right:4px;stroke:#fff;"><use href="#icon-check"/></svg> 保存回复设置</button>
         <div class="cs-hint">多条连发，每条间隔 1-3 秒</div>
       </div>
@@ -361,13 +380,9 @@ export async function renderContactSetting(id) {
         </div>
         <div class="cs-row">
           <span class="cs-label">来电概率</span>
-          <span class="cs-value">
-            <div class="range-row" style="justify-content:flex-end;">
-              <input type="number" min="0" max="100" step="1" value="${(c.settings && Number.isFinite(Number(c.settings.callRate))) ? Math.max(0, Math.min(100, Math.round(Number(c.settings.callRate)))) : 50}" id="cs-callrate">
-              <span class="cs-unit">%</span>
-            </div>
-          </span>
+          <span class="cs-value"><b id="cs-callrate-label">${(c.settings && Number.isFinite(Number(c.settings.callRate))) ? Math.max(0, Math.min(100, Math.round(Number(c.settings.callRate)))) : 50}%</b></span>
         </div>
+        <input class="daily-range" type="range" id="cs-callrate" min="0" max="100" step="1" value="${(c.settings && Number.isFinite(Number(c.settings.callRate))) ? Math.max(0, Math.min(100, Math.round(Number(c.settings.callRate)))) : 50}" oninput="document.getElementById('cs-callrate-label').textContent=this.value+'%'">
         <button class="btn" style="width:100%;margin-top:10px;" onclick="csSaveCallRate()"><svg class="i i-sm" style="margin-right:4px;stroke:#fff;"><use href="#icon-check"/></svg> 保存来电设置</button>
         <div class="cs-hint">每个联系人每天按此概率来电一次，睡觉类状态会顺延</div>
       </div>
@@ -525,8 +540,9 @@ function statusFormDialog(title, initial, cats) {
           <input id="_st-name" class="input" value="${escapeHtml(initial.name || '')}" placeholder="例如：读书、追剧">
         </label>
         <label class="status-form-row"><span>已读并回复的概率</span>
-          <input id="_st-rate" class="input" type="number" min="0" max="100" value="${initial.rate != null ? initial.rate : 80}">
+          <b id="_st-rate-label" style="font-size:13px;">${initial.rate != null ? initial.rate : 80}%</b>
         </label>
+        <input id="_st-rate" type="range" class="daily-range" min="0" max="100" step="1" value="${initial.rate != null ? initial.rate : 80}" oninput="document.getElementById('_st-rate-label').textContent=this.value+'%'">
         <div class="cs-hint">该数字表示「对方看到消息后，选择回复」的概率（0-100）：100 必回，0 从不回复。</div>
       </div>`;
     showModal(title, body, [
@@ -643,6 +659,107 @@ export async function csSaveReply() {
   await saveContact(c);
   toast('已保存');
 }
+// 字卡 / 表情包回复占比：只调整内容类型占比
+export function csStickerReplyInput(el) {
+  const lb = $('cs-sticker-reply-label');
+  if (lb && el) lb.textContent = `${Math.max(0, Math.min(100, Math.round(Number(el.value) || 0)))}% 表情包`;
+}
+export async function csSaveStickerReplyRate() {
+  const c = await getContact(state.currentContactSettingId); if (!c) return;
+  const el = $('cs-sticker-reply');
+  let v = parseInt(el ? el.value : '', 10);
+  if (isNaN(v)) v = 50;
+  v = Math.max(0, Math.min(100, v));
+  c.settings = c.settings || {};
+  c.settings.replyStickerRate = v;
+  await saveContact(c);
+  if (el) el.value = String(v);
+  csStickerReplyInput(el);
+}
+// 自定义作息表：开关 + 编辑
+export async function csToggleCustomSchedule() {
+  const c = await getContact(state.currentContactSettingId); if (!c) return;
+  c.customSchedule = c.customSchedule || { enabled: false, rows: [] };
+  c.customSchedule.enabled = !c.customSchedule.enabled;
+  if (c.customSchedule.enabled) {
+    // 进入作息表模式时从当前状态开始，下一次由作息表事件接管
+    c.customSchedule.activeRowId = '';
+    c.customSchedule.prevStatusId = '';
+    c.statusSince = now();
+    c.nextStatusAt = now() + 60 * 1000;
+    c.nextStatusChangeAt = c.nextStatusAt;
+  } else {
+    const t = now();
+    c.statusSince = t;
+    c.nextStatusAt = t + randInt(120, 480) * 60 * 1000;
+    c.nextStatusChangeAt = c.nextStatusAt;
+  }
+  await saveContact(c);
+  renderContactSetting(state.currentContactSettingId);
+  runCatchUp().catch(() => {});
+  toast(c.customSchedule.enabled ? '已开启自定义作息表' : '已关闭自定义作息表');
+}
+let _schedulePool = [];
+function scheduleRowHtml(row, pool) {
+  const opts = pool.map(s => `<option value="${escapeHtml(s.id)}"${s.id === row.statusId ? ' selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+  return `<div class="sched-row" style="display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--border-color);border-radius:10px;margin-bottom:8px;">
+    <div style="display:flex;gap:6px;align-items:center;">
+      <select class="input sched-status" style="flex:1;min-height:38px;">${opts}</select>
+      <button type="button" class="btn-outline btn" style="min-height:34px;min-width:34px;padding:0;color:var(--danger);border-color:var(--danger);" onclick="this.closest('.sched-row').remove()" title="删除该段"><svg class="i i-sm" style="stroke:var(--danger);"><use href="#icon-trash"/></svg></button>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <input type="time" step="1" class="input sched-start" style="flex:1;min-height:38px;" value="${escapeHtml(row.start || '09:00:00')}">
+      <span style="font-size:12px;color:var(--text-secondary);">至</span>
+      <input type="time" step="1" class="input sched-end" style="flex:1;min-height:38px;" value="${escapeHtml(row.end || '12:00:00')}">
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">出现概率</span>
+      <input type="range" class="daily-range sched-prob" min="0" max="100" step="1" value="${Number.isFinite(Number(row.probability)) ? Math.max(0, Math.min(100, Math.round(Number(row.probability)))) : 80}" style="flex:1;margin:0;" oninput="this.parentElement.querySelector('.sched-prob-label').textContent=this.value+'%'">
+      <b class="sched-prob-label" style="font-size:12px;min-width:38px;text-align:right;">${Number.isFinite(Number(row.probability)) ? Math.max(0, Math.min(100, Math.round(Number(row.probability)))) : 80}%</b>
+    </div>
+  </div>`;
+}
+export async function openScheduleEditor() {
+  const c = await getContact(state.currentContactSettingId); if (!c) return;
+  const pool = await getStatusPool();
+  _schedulePool = pool;
+  const rows = (c.customSchedule && c.customSchedule.rows) || [];
+  const body = `<div style="font-size:12px;color:var(--text-secondary);line-height:1.7;margin-bottom:10px;">每一段：先选状态，再填该状态对应的时间段（可精确到时分秒），最后填这个状态在该时段出现的概率。到达时间段起点时按概率决定是否进入该状态，未命中则维持原状态。</div>
+    <div id="sched-rows">${(rows.length ? rows : [{ statusId: pool[0] && pool[0].id, start: '09:00:00', end: '12:00:00', probability: 80 }]).map(r => scheduleRowHtml(r, pool)).join('')}</div>
+    <button type="button" class="btn-outline btn" style="width:100%;margin-top:4px;" onclick="addScheduleRow()">＋ 添加时间段</button>`;
+  showModal('自定义作息表', body, [
+    { label: '取消', cls: 'btn-outline', onClick: closeModal },
+    { label: '保存', cls: 'btn', onClick: async () => {
+      const list = [];
+      document.querySelectorAll('#sched-rows .sched-row').forEach(el => {
+        const statusId = el.querySelector('.sched-status').value;
+        const start = el.querySelector('.sched-start').value;
+        const end = el.querySelector('.sched-end').value;
+        const probability = parseInt(el.querySelector('.sched-prob').value, 10);
+        if (!statusId || !start || !end) return;
+        if (end <= start) return;
+        list.push({ id: uid(), statusId, start, end, probability: Number.isFinite(probability) ? Math.max(0, Math.min(100, probability)) : 80 });
+      });
+      if (!list.length) return toast('请至少完整填写一段有效的时间段');
+      const latest = await getContact(state.currentContactSettingId); if (!latest) return;
+      latest.customSchedule = latest.customSchedule || { enabled: false, rows: [] };
+      latest.customSchedule.rows = list;
+      await saveContact(latest);
+      closeModal();
+      renderContactSetting(state.currentContactSettingId);
+      runCatchUp().catch(() => {});
+      toast(`作息表已保存（${list.length} 段）`);
+    } }
+  ]);
+}
+export function addScheduleRow() {
+  const box = $('sched-rows');
+  const pool = _schedulePool || [];
+  if (!box || !pool.length) return;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = scheduleRowHtml({ statusId: pool[0].id, start: '09:00:00', end: '12:00:00', probability: 80 }, pool);
+  box.appendChild(wrap.firstElementChild);
+}
 export async function csSaveProactive() {
   const c = await getContact(state.currentContactSettingId); if (!c) return;
   let mn = parseInt($('cs-pmin').value);
@@ -708,6 +825,7 @@ export async function csSaveCallRate() {
   if (c.callSlots && c.callSlots.date === todayStr && !fired) c.callSlots = null;
   await saveContact(c);
   if (el) el.value = String(v); // 回填夹取后的值，避免输入框里留着非法值
+  const lb = $('cs-callrate-label'); if (lb) lb.textContent = `${v}%`;
   toast(`来电概率已保存：${v}%`);
 }
 export async function csToggleIncomingCall() {

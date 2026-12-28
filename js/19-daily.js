@@ -546,8 +546,6 @@ export async function renderDailyPage() {
   const meAvatar = me.avatar || '';
   const av = $('daily-me-avatar');
   if (av) av.src = meAvatar;
-  const desc = $('daily-mode-desc');
-  if (desc) desc.textContent = modeDesc(feed);
   const list = $('daily-list');
   if (list) {
     const posts = feed.posts.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));

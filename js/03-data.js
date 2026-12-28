@@ -162,6 +162,13 @@ export async function normalizeContactStatus(c, pool) {
   if (!Array.isArray(c.statusSchedule)) { c.statusSchedule = []; changed = true; }
   if (!Array.isArray(c.pendingReplies)) { c.pendingReplies = []; changed = true; }
   if (c.statusSchedule.length > 50) { c.statusSchedule = c.statusSchedule.slice(-50); changed = true; }
+  // 自定义作息表：独立开关，开启后按用户设定的时间段与概率切换状态
+  if (!c.customSchedule || typeof c.customSchedule !== 'object') {
+    c.customSchedule = { enabled: false, rows: [] };
+    changed = true;
+  }
+  if (!Array.isArray(c.customSchedule.rows)) { c.customSchedule.rows = []; changed = true; }
+  if (typeof c.customSchedule.enabled !== 'boolean') { c.customSchedule.enabled = false; changed = true; }
   if (changed) await saveContact(c);
   return c;
 }
@@ -190,6 +197,8 @@ export function createEmptyContact(name) {
     nextStatusChangeAt: now() + randInt(120, 480) * 60 * 1000,
     statusSchedule: [], // 最近 50 段作息 { statusId, from, to }
     pendingReplies: [], // 挂起队列 { id, sectionId, msgIds, sentAt, statusId, windows }
+    // 自定义作息表：enabled 后按 rows 的时间段与概率切换，rows = {id,statusId,start,end,probability,prevStatusId}
+    customSchedule: { enabled: false, rows: [] },
     statusList: [
       { id: uid(), name: '在身边', category: 'present', replyRate: 100 },
       { id: uid(), name: '吃饭中', category: 'leisure', replyRate: 50 },
@@ -199,6 +208,7 @@ export function createEmptyContact(name) {
     settings: {
       fastSec: 5, slowMin: 3, replyCount: 1,
       replyCountMin: 1, replyCountMax: 1,
+      replyStickerRate: 50, // 回复内容占比：表情包占 0–100%，其余用字卡
       incomingCall: true, proactiveMsg: false,
       callRate: 50, // 每天主动来电概率（0–100 整数，默认 50；老数据缺省按 50 处理）
       proactiveMin: 1, proactiveMax: 3,
@@ -301,6 +311,8 @@ const PSEUDO_APP_PAGES = ['page-mood', 'page-inspiration', 'page-divine', 'page-
 
 export function openPage(id, pushPrev=false) {
   const prevId = state.lastPage;
+  // 离开写信页时兜底保存草稿（输入防抖未触发的情况）
+  if (prevId === 'page-letter' && id !== 'page-letter' && window.saveLetterDraftNow) window.saveLetterDraftNow();
   if (pushPrev && prevId && prevId !== id) state.prevPage = prevId;
   if (PSEUDO_APP_PAGES.includes(id) && prevId && prevId !== id && !PSEUDO_APP_PAGES.includes(prevId)) {
     state.appReturnPage = prevId;
@@ -322,7 +334,6 @@ export function openPage(id, pushPrev=false) {
   // 进入me页时刷新显示
   if (id === 'page-me') {
     renderMeBrief();
-    if (window.refreshLockSettingUI) window.refreshLockSettingUI();
     if (window.refreshContactMyAvatarSwitch) window.refreshContactMyAvatarSwitch();
     if (window.renderBackgroundStates) window.renderBackgroundStates();
   }
@@ -340,6 +351,8 @@ export function openPage(id, pushPrev=false) {
     if (window.renderGlobalStorage) window.renderGlobalStorage();
     // 分功能导出 / 导入入口（由 21-backup.js 挂载）
     if (window.renderFeatureBackupList) window.renderFeatureBackupList();
+    // 发送消息音效设置（由 02-core.js 挂载）
+    if (window.renderSendSoundUI) window.renderSendSoundUI();
   }
   if (id === 'page-my-stickers') renderMyStickersGrid();
   if (id === 'page-contact-settings-list') renderContactSettingsList();

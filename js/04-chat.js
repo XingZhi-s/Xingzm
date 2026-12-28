@@ -1,6 +1,6 @@
 // 依赖：03-data.js
 import { DEFAULT_AVATAR, state, uid } from './01-state.js';
-import { $, closeModal, compressImageWebp, confirmDialog, countdownAnniversary, escapeHtml, formatTime, inputDialog, now, pick, randInt, showModal, toast } from './02-core.js';
+import { $, closeModal, compressImageWebp, confirmDialog, countdownAnniversary, escapeHtml, formatTime, inputDialog, now, pick, playSendSound, randInt, showModal, toast } from './02-core.js';
 import { applyNickname, getContact, getCurrentReplyRate, getMe, getReplyRateOf, getStatusCategories, getStatusPool, renderContacts, saveContact } from './03-data.js';
 import { notifyNewOther } from './17-background.js';
 import { getEffectiveMyAvatar } from './18-my-avatar.js';
@@ -541,7 +541,11 @@ export async function sendImageMessage(input) {
   } catch (e) { toast('图片处理失败'); }
 }
 export async function sendStickerMessage(data) {
-  await sendMessageCore({ type:'sticker', content:data, replyTo: null });
+  // 引用中的表情包同样带上引用目标（我和联系人都能对引用内容用表情包回复）
+  const box = $('chat-input-box');
+  const replyTo = (box && box.dataset.replyto) || null;
+  await sendMessageCore({ type:'sticker', content:data, replyTo });
+  clearQuoteReply();
 }
 export async function sendChoiceMessage(question, options, result, allowMulti) {
   await sendMessageCore({ type:'choice', choice:{ question, options, result, allowMulti: !!allowMulti }, content: '', replyTo: null });
@@ -578,6 +582,11 @@ export function pickReplyCount(c) {
   const { min, max } = replyCountRange(c);
   return min === max ? min : randInt(min, max);
 }
+// 回复内容占比：表情包占 0–100%（其余用字卡），默认 50 保持原有行为
+export function getStickerReplyRate(c) {
+  const v = c && c.settings ? Number(c.settings.replyStickerRate) : NaN;
+  return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 50;
+}
 // 引用候选：本条会话内最近 20 条消息（双方、系统提示、邀请卡都算），不足 20 条用全部
 export function pickQuoteId(c) {
   const msgs = (c && c.messages) || [];
@@ -590,13 +599,15 @@ export async function appendReplyMessages(c, anchor, count, atTime) {
   const stickers = c.stickers || [];
   const total = Math.max(0, count || 0);
   const base = Math.min(Number(atTime) || now(), now());
+  const stickerRate = getStickerReplyRate(c);
   let sent = 0;
   for (let i = 0; i < total; i++) {
     if (!cards.length && !stickers.length) break;
-    const useSticker = stickers.length > 0 && Math.random() < 0.5;
+    const wantSticker = Math.random() * 100 < stickerRate;
     let type = 'text', content = '';
-    if (useSticker) { type = 'sticker'; content = pick(stickers).data; }
+    if (wantSticker && stickers.length) { type = 'sticker'; content = pick(stickers).data; }
     else if (cards.length) { type = 'text'; content = await applyNickname(pick(cards).content, c); }
+    else if (stickers.length) { type = 'sticker'; content = pick(stickers).data; }
     else continue;
     let replyTo = null;
     if ((c.messages || []).length && Math.random() < 0.5) replyTo = pickQuoteId(c);
@@ -708,6 +719,7 @@ export async function sendMessageCore({ type, content, choice, replyTo }) {
   const cid = state.currentContactId;
   const c = await getContact(cid);
   if (!c) return;
+  playSendSound();
 
   if (type === 'choice' && choice && choice.result == null) {
     // 帮我选择：必回 + 延迟缩到 10秒~3分钟（独立流程不合并）

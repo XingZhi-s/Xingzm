@@ -28,7 +28,7 @@ const STEPS = [
     page: 'page-home',
     target: ['#page-home .home-swiper-page.page-2 .home-apps-grid .app-cell'],
     title: '第二页应用',
-    text: '在应用区域左右滑动可以切换三页：第二页有日常、阅读、音乐和经期记录的入口，第三页是表情包、钱包、设置等常用入口。'
+    text: '在应用区域左右滑动可以切换三页：第二页有日常、阅读、音乐和经期记录的入口，第三页暂留空。'
   },
   {
     page: 'page-home',
@@ -80,7 +80,7 @@ const NAV_STEPS_MOBILE = [
     page: 'page-me',
     target: ['.bottom-nav .nav-btn[data-page="page-me"]'],
     title: '导航 · me',
-    text: '人像图标是「我的」：修改名字和头像、打开我的卡与表情包、进入联系人设置，也可以重新观看新手引导和本功能指引，并在下方设置锁屏。'
+    text: '人像图标是「我的」：修改名字和头像、打开我的卡与表情包、进入联系人设置，也可以重新观看新手引导和本功能指引。'
   },
   {
     page: 'page-setting',
@@ -92,7 +92,7 @@ const NAV_STEPS_MOBILE = [
     page: 'page-home',
     target: ['.bottom-nav'],
     title: '导航 · 回到桌面',
-    text: '再次点击已经高亮的导航项会回到手机桌面。桌面左右滑动可切换三页，第二页有心情日历和日常、阅读、音乐、经期记录入口，第三页是表情包、钱包、设置等常用入口。'
+    text: '再次点击已经高亮的导航项会回到手机桌面。桌面左右滑动可切换三页，第二页有心情日历和日常、阅读、音乐、经期记录入口，第三页暂留空。'
   }
 ];
 const NAV_STEPS_DESKTOP = [
@@ -112,7 +112,7 @@ const NAV_STEPS_DESKTOP = [
     page: 'page-me',
     target: ['.sidebar-bottom-nav .nav-btn[data-page="page-me"]'],
     title: '导航 · me',
-    text: '人像图标是「我的」：修改名字和头像、打开我的卡与表情包、进入联系人设置，也可以重新观看新手引导和本功能指引，并在下方设置锁屏。'
+    text: '人像图标是「我的」：修改名字和头像、打开我的卡与表情包、进入联系人设置，也可以重新观看新手引导和本功能指引。'
   },
   {
     page: 'page-setting',

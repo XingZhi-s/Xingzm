@@ -1,4 +1,4 @@
-// 依赖：06-ui.js
+﻿// 依赖：06-ui.js
 import { DEFAULT_AVATAR, DIY_SECTIONS, state, uid } from './01-state.js';
 import { $, compressImage, confirmDialog, dbAll, dbPut, escapeAttr, escapeHtml, estimateSizeMB, hexWithAlpha, inputDialog, now, toast } from './02-core.js';
 import { backFromApp, createEmptyContact, getAllContacts, getMe, getTheme, openPage, renderContacts, renderMeBrief, saveContact, saveMe, saveTheme } from './03-data.js';
@@ -505,9 +505,9 @@ export async function renderDiyPage() {
       </div>
     </div>`, '仅手机端');
 
-  // ===== 区块 7：字体 / 字号 / 图标 / 按钮皮肤（高级） =====
+  // ===== 区块 7：字体 / 字号 / 气泡皮肤（主题色已全局作用于按钮与图标） =====
   const fontPx = thm.fontSize || 14;
-  const secIcons = secBlock('七、字体 / 字号 / 图标 / 按钮皮肤',
+  const secIcons = secBlock('七、字体 / 字号 / 气泡皮肤',
     '拖动滑块实时调整全局字号；自定义字体支持系统字体名或网络字体链接',
     `<div class="diy-block">
       <div class="diy-block-title"><span>字体大小</span><span id="diy-font-size-label" style="font-size:12px;color:#9db0cc;">${fontPx}px</span></div>
@@ -516,17 +516,13 @@ export async function renderDiyPage() {
       <input type="text" class="input" value="${escapeHtml(thm.customFont||'')}" placeholder='例："楷体" 或 https://xxx.woff2' onchange="setDIYText('customFont', this.value)">
       <div class="diy-page-desc" style="margin:8px 0 0;">支持字体名称（如 楷体、宋体）或网络字体 .woff2 链接，留空恢复默认。</div>
     </div>`
-      + itemsHTML(['bg_btn'])
-      + `<div class="diy-page-sec-title" style="margin-top:14px;">图标 · 顶部栏 / 底部栏</div>`
-      + itemsHTML(['icon_heart', 'icon_mail', 'icon_user', 'icon_cog', 'icon_plus'])
-      + `<div class="diy-page-sec-title" style="margin-top:14px;">图标 · 气泡按钮 / 聊天按钮</div>`
-      + itemsHTML(['img_send', 'img_smile', 'img_image', 'img_menu', 'img_phone', 'img_video']));
+      + itemsHTML(['bg_myBubble', 'bg_otBubble']));
 
   body.innerHTML = secTheme
     + (isMobile ? secWallpaper : '')
     + secBubble
     + secGlobalCSS
-    + secHead
+    + (isMobile ? secHead : '')
     + (isMobile ? secHomeDeco : '')
     + secIcons;
 }
@@ -632,7 +628,7 @@ export async function clearHomeDecos() {
   toast('装饰贴纸已清空');
 }
 export async function resetDIYAll() {
-  if (!await confirmDialog('重置全部美化设置？（背景/框/气泡/按键/图标/字体/装饰贴纸都会恢复默认）')) return;
+  if (!await confirmDialog('重置全部美化设置？（背景/框/气泡/字体/装饰贴纸都会恢复默认）')) return;
   const thm = await getTheme();
   for (const sec of Object.values(DIY_SECTIONS)) {
     for (const it of sec.items) { if (it.key !== 'themeColor') delete thm[it.key]; }
@@ -796,14 +792,6 @@ export function applyDIYVariables(thm) {
     if (isImg) w.style.background = `#fffbe4 url("${thm.contentBg}") center/cover no-repeat`;
     else w.style.background = thm.contentBg;
   });
-  // 主按钮皮肤 bg_btn
-  const btns = document.querySelectorAll('.btn');
-  btns.forEach(b => {
-    if (thm.bg_btn && !b.classList.contains('btn-ghost') && !b.classList.contains('btn-outline') && !b.classList.contains('btn-danger')) {
-      b.style.background = `url("${thm.bg_btn}") center/cover no-repeat, ${b.style.background || 'var(--theme-color)'}`;
-      b.style.color = '#fff';
-    } else if (!thm.bg_btn) { /* keep default */ }
-  });
   // 聊天气泡皮肤
   const styleId = 'diy-bubble-style';
   let styleEl = document.getElementById(styleId);
@@ -827,63 +815,9 @@ export function applyDIYVariables(thm) {
   css += buildBubbleCSS(thm.customMyBubbleCSS, 'me');
   css += buildBubbleCSS(thm.customOtBubbleCSS, 'other');
   styleEl.textContent = css;
-  // 自定义图标/贴纸替换：上传后直接用图覆盖原图标容器（去掉方框背景）
-  // 每项 = [theme键, SVG选择器, 图标容器class(=对哪个元素加diy-icon-cover去方框,空=仅替换SVG大小,不改容器样式)]
-  const iconMap = [
-    { key:'icon_heart', svgSel:'.bottom-nav .nav-btn[data-page="page-love"] .nav-icon svg, .btn-chip svg[href="#icon-heart"]', containerClass:'nav-icon' },
-    { key:'icon_mail',  svgSel:'.bottom-nav .nav-btn[data-page="page-letter"] .nav-icon svg', containerClass:'nav-icon' },
-    { key:'icon_user',  svgSel:'.bottom-nav .nav-btn[data-page="page-me"] .nav-icon svg',     containerClass:'nav-icon' },
-    { key:'icon_cog',   svgSel:'.bottom-nav .nav-btn[data-page="page-setting"] .nav-icon svg', containerClass:'nav-icon' },
-    // 聊天输入按钮（圆形 40px，去掉圆框背景变贴纸）
-    { key:'img_send',   svgSel:'.chat-send-btn svg, .chat-input-actions .send-btn svg',  containerClass:'chat-input-btn' },
-    { key:'img_smile',  svgSel:'.chat-input-actions button svg[href="#icon-smile"]',     containerClass:'chat-input-btn' },
-    { key:'img_image',  svgSel:'.chat-input-actions button svg[href="#icon-image"]',     containerClass:'chat-input-btn' },
-    { key:'img_menu',   svgSel:'.chat-header-actions button svg[href="#icon-menu"], .chat-top-actions svg[href="#icon-menu"]', containerClass:'top-bar-btn' },
-    { key:'icon_plus',  svgSel:'.top-bar-btn svg[href="#icon-plus"], .btn svg[href="#icon-plus"]', containerClass:'top-bar-btn' },
-    // 电话/视频按钮
-    { key:'img_phone',  svgSel:'.popup-menu-item svg[href="#icon-phone"], .call-actions svg[href="#icon-phone"]', containerClass:'' },
-    { key:'img_video',  svgSel:'.popup-menu-item svg[href="#icon-video"], .call-actions svg[href="#icon-video"]', containerClass:'' },
-  ];
-  // 先清掉历史 diy 覆盖痕迹
+  // 历史图标替换痕迹清理（图标美化设置已移除，主题色本身全局生效）
   document.querySelectorAll('[data-diy-icon]').forEach(el => el.remove());
   document.querySelectorAll('.diy-icon-cover').forEach(el => el.classList.remove('diy-icon-cover'));
-  for (const item of iconMap) {
-    const img = thm[item.key];
-    if (!img) continue;
-    document.querySelectorAll(item.svgSel).forEach(svg => {
-      if (!svg || svg.dataset.diyIcon) return;
-      let container = svg.parentElement;
-      if (!container) return;
-      // 找最贴近指定 containerClass 的元素（作为"去方框"目标），未命中则使用 svg.parentElement 本身
-      let coverTarget = null;
-      if (item.containerClass) {
-        if (container.classList.contains(item.containerClass)) coverTarget = container;
-        else {
-          const up = container.closest('.' + item.containerClass.split(/\s+/)[0]);
-          if (up) coverTarget = up;
-        }
-      }
-      const needCover = !!coverTarget;
-      // 尺寸：nav-icon / top-bar-btn / chat-input-btn 按覆盖容器原大小填满；否则保持 SVG 原本的 w/h
-      let w, h;
-      if (needCover && coverTarget.clientWidth > 0) {
-        w = coverTarget.clientWidth;
-        h = coverTarget.clientHeight;
-        coverTarget.classList.add('diy-icon-cover');
-      } else {
-        w = svg.getAttribute('width') || (svg.classList.contains('i-lg') ? 24 : svg.classList.contains('i-sm') ? 16 : 20);
-        h = w;
-      }
-      const rep = document.createElement('img');
-      rep.src = img;
-      rep.style.width = w + 'px';
-      rep.style.height = h + 'px';
-      rep.style.objectFit = 'contain';
-      rep.dataset.diyIcon = item.key;
-      svg.style.display = 'none';
-      container.insertBefore(rep, svg);
-    });
-  }
   // 全局字号（基准 14px，滑块 12~20px）
   applyFontScale(thm.fontSize || 14);
 }

@@ -1,5 +1,5 @@
 // 依赖：01-state.js
-import { DB_NAME, DB_VERSION, state } from './01-state.js';
+import { DB_NAME, DB_VERSION, state, uid } from './01-state.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -413,4 +413,150 @@ export function confirmDialog(msg, okText = '确定') {
       () => finish(false)
     );
   });
+}
+
+/* ============ 发送消息音效（默认程序合成，不内置任何第三方音频） ============ */
+const SEND_SOUND_KEY = 'send_sound_v1';
+const SEND_SOUND_DEFAULT = { enabled: true, random: false, sounds: [] };
+let _sendSoundCache = null;
+let _audioCtx = null;
+
+export async function getSendSoundSettings() {
+  if (_sendSoundCache) return _sendSoundCache;
+  let rec = null;
+  try { rec = await dbGet('meta', SEND_SOUND_KEY); } catch (e) { rec = null; }
+  _sendSoundCache = {
+    enabled: rec && typeof rec.enabled === 'boolean' ? rec.enabled : SEND_SOUND_DEFAULT.enabled,
+    random: rec ? !!rec.random : SEND_SOUND_DEFAULT.random,
+    sounds: rec && Array.isArray(rec.sounds) ? rec.sounds.filter(s => s && typeof s.data === 'string') : [],
+  };
+  return _sendSoundCache;
+}
+export async function saveSendSoundSettings(s) {
+  _sendSoundCache = { enabled: !!s.enabled, random: !!s.random, sounds: Array.isArray(s.sounds) ? s.sounds : [] };
+  await dbPut('meta', { k: SEND_SOUND_KEY, ..._sendSoundCache });
+}
+function getAudioCtx() {
+  try {
+    if (!_audioCtx) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      _audioCtx = new C();
+    }
+    if (_audioCtx.state === 'suspended') _audioCtx.resume().catch(() => {});
+    return _audioCtx;
+  } catch (e) { return null; }
+}
+// 默认合成提示音：两声短促的柔和音，无任何外部素材
+export function playSynthSendSound() {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  const t0 = ctx.currentTime;
+  const notes = [[880, 0], [660, 0.075]];
+  for (const [freq, off] of notes) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t0 + off);
+    gain.gain.setValueAtTime(0.0001, t0 + off);
+    gain.gain.exponentialRampToValueAtTime(0.16, t0 + off + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.11);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t0 + off); osc.stop(t0 + off + 0.13);
+  }
+}
+export function playCustomSound(data) {
+  try {
+    const a = new Audio(data);
+    a.volume = 0.9;
+    a.play().catch(() => {});
+  } catch (e) {}
+}
+// 发送消息时播放（开关关闭则静默；有自定义音频时优先，随机开关开启则随机取一条）
+export function playSendSound() {
+  getSendSoundSettings().then(s => {
+    if (!s.enabled) return;
+    const list = s.sounds || [];
+    if (list.length) {
+      const snd = s.random ? list[Math.floor(Math.random() * list.length)] : list[0];
+      playCustomSound(snd.data);
+    } else {
+      playSynthSendSound();
+    }
+  }).catch(() => {});
+}
+export function testSendSound() {
+  getSendSoundSettings().then(s => {
+    const list = s.sounds || [];
+    if (list.length) playCustomSound((s.random ? list[Math.floor(Math.random() * list.length)] : list[0]).data);
+    else playSynthSendSound();
+  }).catch(() => {});
+}
+export async function renderSendSoundUI() {
+  const s = await getSendSoundSettings();
+  const sw = $('send-sound-switch');
+  if (sw) sw.classList.toggle('on', !!s.enabled);
+  const rw = $('send-sound-random-switch');
+  if (rw) rw.classList.toggle('on', !!s.random);
+  const box = $('send-sound-list');
+  if (!box) return;
+  if (!s.sounds.length) {
+    box.innerHTML = `<div class="send-sound-empty">当前使用程序合成的默认提示音。上传音频后可替换为自定义音效。</div>`;
+    return;
+  }
+  box.innerHTML = s.sounds.map((snd, i) => `<div class="send-sound-item">
+    <span class="ss-name">${escapeHtml(snd.name || ('音效 ' + (i + 1)))}</span>
+    <button type="button" onclick="previewSendSound('${escapeHtml(snd.id)}')" title="试听"><svg class="i i-sm"><use href="#icon-play"/></svg></button>
+    <button type="button" onclick="deleteSendSound('${escapeHtml(snd.id)}')" title="删除"><svg class="i i-sm"><use href="#icon-trash"/></svg></button>
+  </div>`).join('');
+}
+export async function toggleSendSound() {
+  const s = await getSendSoundSettings();
+  s.enabled = !s.enabled;
+  await saveSendSoundSettings(s);
+  renderSendSoundUI();
+}
+export async function toggleSendSoundRandom() {
+  const s = await getSendSoundSettings();
+  s.random = !s.random;
+  await saveSendSoundSettings(s);
+  renderSendSoundUI();
+}
+export function previewSendSound(id) {
+  getSendSoundSettings().then(s => {
+    const snd = s.sounds.find(x => x.id === id);
+    if (snd) playCustomSound(snd.data);
+  }).catch(() => {});
+}
+export async function deleteSendSound(id) {
+  if (!await confirmDialog('删除这条自定义音效？')) return;
+  const s = await getSendSoundSettings();
+  s.sounds = s.sounds.filter(x => x.id !== id);
+  await saveSendSoundSettings(s);
+  renderSendSoundUI();
+}
+export function addSendSounds(input) {
+  if (!input.files || !input.files.length) return;
+  const files = Array.from(input.files);
+  input.value = '';
+  (async () => {
+    const s = await getSendSoundSettings();
+    let added = 0, skipped = 0;
+    for (const f of files) {
+      if (f.size > 5 * 1024 * 1024) { skipped++; continue; }
+      try {
+        const data = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ''));
+          fr.onerror = reject;
+          fr.readAsDataURL(f);
+        });
+        s.sounds.push({ id: uid(), name: f.name || '音效', data });
+        added++;
+      } catch (e) { skipped++; }
+    }
+    await saveSendSoundSettings(s);
+    renderSendSoundUI();
+    toast(`已添加 ${added} 条音效${skipped ? `，跳过 ${skipped} 条（过大或读取失败）` : ''}`);
+  })();
 }

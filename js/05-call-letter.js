@@ -1,6 +1,6 @@
 // 依赖：04-chat.js
 import { CALL_PERSIST_KEY, DEFAULT_AVATAR, state, uid } from './01-state.js';
-import { $, confirmDialog, escapeHtml, formatTime, now, pick, randInt, toast } from './02-core.js';
+import { $, confirmDialog, dbGet, dbPut, escapeHtml, formatTime, now, pick, randInt, toast } from './02-core.js';
 import { applyNickname, backFromChat, getAllContacts, getContact, getMe, openPage, renderContacts, saveContact } from './03-data.js';
 import { renderChatMessages, toggleChatMenu } from './04-chat.js';
 
@@ -673,34 +673,125 @@ export async function renderLetterInbox() {
 }
 export async function openLetterInbox() {
   // 不在打开收信箱时整箱置已读：保留每封的未读状态供列表展示，只有点开单封才置已读
+  saveLetterDraftNow();
   $('letter-list-view').classList.add('hide');
   $('letter-compose-view').classList.add('hide');
   $('letter-detail-view').classList.add('hide');
+  $('letter-drafts-view').classList.add('hide');
   $('letter-inbox-view').classList.remove('hide');
   await renderLetterInbox();
 }
-export function openLetterCompose() {
+// ============ 写信草稿箱 ============
+const LETTER_DRAFT_KEY = 'letter_drafts_v1';
+async function getLetterDrafts() {
+  const r = await dbGet('meta', LETTER_DRAFT_KEY);
+  return (r && Array.isArray(r.list)) ? r.list : [];
+}
+async function saveLetterDrafts(list) {
+  await dbPut('meta', { k: LETTER_DRAFT_KEY, list });
+}
+function composeEditing() {
+  const v = $('letter-compose-view');
+  return !!(v && !v.classList.contains('hide'));
+}
+// 输入防抖保存：写信过程中未发完退出，内容自动留在草稿箱
+export function scheduleLetterDraftSave() {
+  if (state._letterDraftTimer) clearTimeout(state._letterDraftTimer);
+  state._letterDraftTimer = setTimeout(() => { saveLetterDraftNow(); }, 400);
+}
+export async function saveLetterDraftNow() {
+  if (state._letterDraftTimer) { clearTimeout(state._letterDraftTimer); state._letterDraftTimer = null; }
+  if (!composeEditing()) return;
+  const title = ($('letter-title') ? $('letter-title').value : '').trim();
+  const content = ($('letter-content') ? $('letter-content').value : '').trim();
+  const contactId = $('letter-recipient') ? $('letter-recipient').value : '';
+  const drafts = await getLetterDrafts();
+  const curId = state.currentLetterDraftId;
+  const existing = curId ? drafts.find(d => d.id === curId) : null;
+  if (!content && !title) {
+    // 写空了：清掉对应草稿，避免留下空壳
+    if (existing) {
+      await saveLetterDrafts(drafts.filter(d => d.id !== curId));
+      state.currentLetterDraftId = null;
+    }
+    return;
+  }
+  if (existing) {
+    existing.title = title; existing.content = content; existing.contactId = contactId; existing.updatedAt = now();
+    await saveLetterDrafts(drafts);
+  } else {
+    const id = uid();
+    drafts.push({ id, contactId, title, content, updatedAt: now() });
+    await saveLetterDrafts(drafts);
+    state.currentLetterDraftId = id;
+  }
+}
+async function removeLetterDraft(id) {
+  if (!id) return;
+  const drafts = await getLetterDrafts();
+  await saveLetterDrafts(drafts.filter(d => d.id !== id));
+  if (state.currentLetterDraftId === id) state.currentLetterDraftId = null;
+}
+export async function deleteLetterDraft(id) {
+  if (!await confirmDialog('删除这封草稿？')) return;
+  await removeLetterDraft(id);
+  renderLetterDrafts();
+  toast('草稿已删除');
+}
+export async function openLetterDrafts() {
+  await saveLetterDraftNow();
+  $('letter-list-view').classList.add('hide');
+  $('letter-inbox-view').classList.add('hide');
+  $('letter-compose-view').classList.add('hide');
+  $('letter-detail-view').classList.add('hide');
+  $('letter-drafts-view').classList.remove('hide');
+  renderLetterDrafts();
+}
+export async function renderLetterDrafts() {
+  const box = $('letter-drafts-list'); if (!box) return;
+  const drafts = await getLetterDrafts();
+  drafts.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  if (!drafts.length) {
+    box.innerHTML = '<div class="empty">草稿箱是空的</div>';
+    return;
+  }
+  const contacts = await getAllContacts();
+  const nameOf = id => (contacts.find(c => c.id === id) || {}).name || '（联系人已删除）';
+  box.innerHTML = drafts.map(d => `<div class="letter-card out" style="padding-bottom:46px;" onclick="openLetterCompose('${escapeHtml(d.id)}')">
+    <div class="letter-time">${formatTime(d.updatedAt || now())}</div>
+    <div class="letter-title">${escapeHtml(d.title || '（无标题）')}<span class="letter-read">草稿</span></div>
+    <div class="letter-from">我 → ${escapeHtml(nameOf(d.contactId))}</div>
+    <div class="letter-preview multi-ellipsis">${escapeHtml(d.content || '（空正文）')}</div>
+    <button class="btn-outline btn" style="position:absolute;right:10px;bottom:10px;min-height:28px;padding:3px 10px;font-size:12px;" onclick="event.stopPropagation();deleteLetterDraft('${escapeHtml(d.id)}')">删除</button>
+  </div>`).join('');
+}
+export function openLetterCompose(draftId) {
   // 填充收件人选框
-  getAllContacts().then(list => {
+  getAllContacts().then(async list => {
     const sel = $('letter-recipient');
-    // 最近聊过的默认
     list.sort((a,b) => {
       const la = a.messages.length ? a.messages[a.messages.length-1].time : 0;
       const lb = b.messages.length ? b.messages[b.messages.length-1].time : 0;
       return lb - la;
     });
     sel.innerHTML = list.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('') || '<option value="">请先创建联系人</option>';
-    $('letter-title').value = '';
-    $('letter-content').value = '';
     $('letter-list-view').classList.add('hide');
     $('letter-inbox-view').classList.add('hide');
+    $('letter-drafts-view').classList.add('hide');
     $('letter-compose-view').classList.remove('hide');
     $('letter-detail-view').classList.add('hide');
+    const draft = draftId ? (await getLetterDrafts()).find(d => d.id === draftId) : null;
+    state.currentLetterDraftId = draft ? draft.id : null;
+    $('letter-title').value = draft ? draft.title || '' : '';
+    $('letter-content').value = draft ? draft.content || '' : '';
+    if (draft && draft.contactId) sel.value = draft.contactId;
   });
 }
 export function backLetterList() {
+  saveLetterDraftNow();
   $('letter-list-view').classList.remove('hide');
   $('letter-inbox-view').classList.add('hide');
+  $('letter-drafts-view').classList.add('hide');
   $('letter-compose-view').classList.add('hide');
   $('letter-detail-view').classList.add('hide');
   renderLetterList();
@@ -746,6 +837,11 @@ export async function sendLetter() {
     });
   }
   await saveContact(c);
+  // 发出后从草稿箱移除，并清空写信框，避免返回时又被存成新草稿
+  await removeLetterDraft(state.currentLetterDraftId);
+  state.currentLetterDraftId = null;
+  if ($('letter-title')) $('letter-title').value = '';
+  if ($('letter-content')) $('letter-content').value = '';
   toast('信件已寄出');
   backLetterList();
 }
@@ -778,6 +874,7 @@ export async function openLetterDetail(cid, lid) {
   $('letter-list-view').classList.add('hide');
   $('letter-inbox-view').classList.add('hide');
   $('letter-compose-view').classList.add('hide');
+  $('letter-drafts-view').classList.add('hide');
   $('letter-detail-view').classList.remove('hide');
 }
 

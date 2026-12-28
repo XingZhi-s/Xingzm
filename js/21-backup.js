@@ -125,12 +125,10 @@ const HOME_FIELDS = ['homeBanner', 'homeFreeText', 'homeDecos', 'headCardMode', 
 const THEME_STYLE_FIELDS = [
   'themeColor', 'background', 'backgroundPos', 'pageBg', 'frameBg', 'contentBg',
   'customFont', 'fontSize', 'customCSS', 'customMyBubbleCSS', 'customOtBubbleCSS',
-  'bg_btn', 'bg_myBubble', 'bg_otBubble',
-  'icon_heart', 'icon_mail', 'icon_user', 'icon_cog', 'icon_plus',
-  'img_send', 'img_smile', 'img_image', 'img_menu', 'img_phone', 'img_video'
+  'bg_myBubble', 'bg_otBubble'
 ];
 
-const SETTING_KEYS = ['notify_enabled_v1', 'keepalive_enabled_v1', 'contact_my_avatar_enabled_v1', 'lock_v1'];
+const SETTING_KEYS = ['notify_enabled_v1', 'keepalive_enabled_v1', 'contact_my_avatar_enabled_v1'];
 
 const MODULES = {
   /* ---- 手机桌面 ---- */
@@ -771,15 +769,14 @@ const MODULES = {
   settings: {
     name: '通用设置',
     icon: 'icon-settings',
-    desc: '消息通知、后台保活、联系人头像开关与锁屏设置',
-    notice: '这些开关会以文件内容覆盖（包括锁屏密码设置）。',
+    desc: '消息通知、后台保活与联系人头像开关',
+    notice: '这些开关会以文件内容覆盖。',
     async collect() {
       const settings = {};
       const defaults = {
         notify_enabled_v1: { k: 'notify_enabled_v1', enabled: false },
         keepalive_enabled_v1: { k: 'keepalive_enabled_v1', enabled: true },
-        contact_my_avatar_enabled_v1: { k: 'contact_my_avatar_enabled_v1', enabled: false },
-        lock_v1: { k: 'lock_v1', enabled: false, code: '' }
+        contact_my_avatar_enabled_v1: { k: 'contact_my_avatar_enabled_v1', enabled: false }
       };
       for (const k of SETTING_KEYS) {
         const rec = await dbGet('meta', k);
@@ -796,7 +793,6 @@ const MODULES = {
         if (!isObj(rec)) fail(`设置项「${k}」格式错误`);
         if (rec.k !== k) fail(`设置项「${k}」标识不匹配`);
         if (rec.enabled !== undefined && typeof rec.enabled !== 'boolean') fail(`设置项「${k}」开关值无效`);
-        if (rec.code !== undefined && !isStr(rec.code)) fail('锁屏密码格式错误');
         out[k] = copyPlain(rec);
       }
       if (!Object.keys(out).length) fail('「通用设置」数据为空');
@@ -967,7 +963,6 @@ async function refreshUI(id) {
   if (id === 'settings') {
     try {
       if (window.renderBackgroundStates) window.renderBackgroundStates();
-      if (window.refreshLockSettingUI) await window.refreshLockSettingUI();
       if (window.refreshContactMyAvatarSwitch) await window.refreshContactMyAvatarSwitch();
     } catch (e) {}
   }
@@ -1000,8 +995,119 @@ export function renderFeatureBackupList() {
   }).join('');
 }
 
+/* ============ 全量备份 / 恢复 / 重置所有数据 ============ */
+const FULL_KIND = 'full-backup';
+const FULL_VERSION = 1;
+const FULL_STORES = ['meta', 'me', 'contacts', 'wallet'];
+const TRANSIENT_META_KEYS = new Set(['catchup_lock_v1']);
+function clearStore(store) {
+  return new Promise((resolve, reject) => {
+    const tx = state.db.transaction(store, 'readwrite');
+    tx.objectStore(store).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+async function dumpAll() {
+  const out = {};
+  for (const s of FULL_STORES) {
+    let list = [];
+    try { list = await dbAll(s); } catch (e) { list = []; }
+    if (s === 'meta') list = list.filter(r => r && !TRANSIENT_META_KEYS.has(r.k));
+    out[s] = list;
+  }
+  return out;
+}
+export async function fullBackupExport() {
+  toast('正在打包全部数据，请稍候…', 1600);
+  try {
+    const stores = await dumpAll();
+    const doc = { app: APP_TAG, kind: FULL_KIND, version: FULL_VERSION, exportedAt: now(), stores };
+    downloadJson(`字卡传讯_全量备份_${stampName()}.json`, doc);
+    const size = (new Blob([JSON.stringify(doc)]).size / 1024 / 1024).toFixed(2);
+    toast(`全量备份已导出（约 ${size} MB）`);
+  } catch (e) {
+    console.error(e);
+    failModal('全量导出失败', e && e.message ? e.message : '未知错误');
+  }
+}
+export async function fullBackupImport(input) {
+  const file = input && input.files ? input.files[0] : null;
+  if (input) input.value = '';
+  if (!file) return;
+  let doc;
+  try {
+    doc = JSON.parse(await readFileText(file));
+  } catch (e) {
+    failModal('全量导入失败', '无法读取或解析该文件，请确认选择的是本站导出的全量备份 JSON。\n现有数据未被修改。');
+    return;
+  }
+  try {
+    if (!isObj(doc) || doc.app !== APP_TAG || doc.kind !== FULL_KIND) fail('这不是本站导出的全量备份文件');
+    if (!isObj(doc.stores)) fail('备份内容为空');
+    if (Number(doc.version) > FULL_VERSION) fail('备份版本高于当前应用，请更新后再导入');
+    for (const s of FULL_STORES) {
+      if (doc.stores[s] === undefined) continue;
+      if (!Array.isArray(doc.stores[s])) fail(`「${s}」数据格式错误`);
+    }
+  } catch (e) {
+    failModal('全量导入失败', `${e.message}。\n现有数据未被修改。`);
+    return;
+  }
+  const when = isNum(doc.exportedAt) ? new Date(doc.exportedAt).toLocaleString('zh-CN') : '未知时间';
+  const ok = await confirmDialog(
+    `即将从「${file.name}」恢复全部数据。\n导出时间：${when}\n\n恢复会先清空当前浏览器里的全部本站数据，再写入备份内容；建议先导出一次当前数据。\n\n是否继续？`,
+    '开始恢复'
+  );
+  if (!ok) return;
+  toast('正在恢复全部数据，请稍候…', 1600);
+  let snap = null;
+  try {
+    snap = await dumpAll();
+    for (const s of FULL_STORES) {
+      await clearStore(s);
+      const list = doc.stores[s] || [];
+      for (const rec of list) await dbPut(s, rec);
+    }
+    showModal('全量恢复完成', `<div style="font-size:14px;line-height:1.9;">全部模块数据已写入。<br>为避免旧的内存状态覆盖新数据，请刷新页面。</div>`, [
+      { label: '刷新页面', cls: 'btn', onClick: () => location.reload() }
+    ]);
+  } catch (e) {
+    console.error(e);
+    if (snap) {
+      try {
+        for (const s of FULL_STORES) {
+          await clearStore(s);
+          for (const rec of snap[s]) await dbPut(s, rec);
+        }
+      } catch (e2) {}
+    }
+    failModal('全量导入失败，已回滚', `${e && e.message ? e.message : '未知错误'}\n\n已尝试恢复导入前的数据。`);
+  }
+}
+export async function resetAllData() {
+  if (!await confirmDialog('确定要重置所有数据吗？\n联系人、聊天记录、信件、字卡、表情包、美化与全部功能记录都会被永久清空。', '继续')) return;
+  if (!await confirmDialog('此操作不可撤销，且不会自动备份。\n确定已经了解，并继续重置？', '确认重置')) return;
+  toast('正在重置…', 1600);
+  try {
+    for (const s of FULL_STORES) await clearStore(s);
+    try { localStorage.clear(); } catch (e) {}
+    showModal('已重置所有数据', `<div style="font-size:14px;line-height:1.9;">本站数据已清空。<br>页面将自动刷新并重新开始。</div>`, [
+      { label: '刷新页面', cls: 'btn', onClick: () => location.reload() }
+    ]);
+    setTimeout(() => location.reload(), 1500);
+  } catch (e) {
+    console.error(e);
+    failModal('重置失败', e && e.message ? e.message : '未知错误');
+  }
+}
+
 // 内联事件入口
 window.featureExport = featureExport;
 window.featureImportPick = featureImportPick;
 window.featureImportFile = featureImportFile;
 window.renderFeatureBackupList = renderFeatureBackupList;
+window.fullBackupExport = fullBackupExport;
+window.fullBackupImport = fullBackupImport;
+window.resetAllData = resetAllData;

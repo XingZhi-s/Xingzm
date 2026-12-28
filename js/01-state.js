@@ -18,6 +18,8 @@ export const state = {
   prevChatPage: 'page-love',
   currentStkLibTab: 'mine',
   currentLetterId: null,
+  currentLetterDraftId: null,
+  _letterDraftTimer: null,
   letterViewFrom: 'list', // compose/detail返回哪里
   loadMoreState: {}, // 每个联系人的加载状态
   chatTimers: {}, // 聊天相关定时器
@@ -75,34 +77,10 @@ export const DIY_SECTIONS = {
       { key: 'contentBg',  label: '右侧内容区底色（淡黄色）',    type: 'color',       preset: ['#fffbe4','#fffdf3','#fff3ec','#eef7ff','#f2fff3','#fff2f7'] },
     ]
   },
-  icon: {
-    title: '图标·顶部栏/底部栏',
-    desc: '上传自定义图片替换底部导航/顶部栏SVG图标，留空=默认',
-    items: [
-      { key: 'icon_heart',  label: '底部 love 图标', type: 'image' },
-      { key: 'icon_mail',   label: '底部 写信 图标', type: 'image' },
-      { key: 'icon_user',   label: '底部 me   图标', type: 'image' },
-      { key: 'icon_cog',    label: '底部 设置 图标', type: 'image' },
-      { key: 'icon_plus',   label: '新建 + 图标', type: 'image' },
-    ]
-  },
-  icon2: {
-    title: '图标 占位2·气泡/按钮',
-    desc: '聊天气泡、发送、表情、图片、电话、视频等按钮图标',
-    items: [
-      { key: 'img_send',     label: '发送按钮图标', type: 'image' },
-      { key: 'img_smile',    label: '表情按钮图标', type: 'image' },
-      { key: 'img_image',    label: '图片按钮图标', type: 'image' },
-      { key: 'img_menu',     label: '聊天菜单图标', type: 'image' },
-      { key: 'img_phone',    label: '电话按钮图标', type: 'image' },
-      { key: 'img_video',    label: '视频按钮图标', type: 'image' },
-    ]
-  },
   icon3: {
-    title: '图标·装饰·字体·皮肤',
-    desc: '按钮皮肤背景、气泡图片、字体、气泡样式代码',
+    title: '字体·气泡皮肤',
+    desc: '气泡图片、字体、气泡样式代码',
     items: [
-      { key: 'bg_btn',       label: '主按钮皮肤背景', type: 'image' },
       { key: 'bg_myBubble',  label: '我的气泡皮肤背景', type: 'image' },
       { key: 'bg_otBubble',  label: '对方气泡皮肤背景', type: 'image' },
       { key: 'customFont',   label: '自定义字体URL/名称', type: 'text', placeholder:'例："楷体" 或 https://xxx.woff2' },
