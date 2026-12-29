@@ -187,6 +187,7 @@ export async function renderContactSetting(id) {
       </div>`;
   }).join('');
   const autoMode = c.statusAuto !== false;
+  const scheduleMode = !!(c.customSchedule && c.customSchedule.enabled);
   // 表情包收藏：只影响「我发出去的表情包被 Ta 收藏」，不改变 Ta 原本的回复逻辑
   const stickerCollectOn = c.settings.stickerCollect !== false;
   const stickerCollectRate = Number.isFinite(Number(c.settings.stickerCollectRate))
@@ -263,25 +264,26 @@ export async function renderContactSetting(id) {
     <div class="cs-section">
       <div class="section-title"><svg class="i i-sm" style="margin-right:4px;"><use href="#icon-cog"/></svg> 生活状态</div>
       <div class="cs-card status-card">
-        <div class="cs-row cs-row-switch">
+        <div class="cs-row">
+          <span class="cs-label">状态模式</span>
+        </div>
+        <div style="display:flex;gap:8px;margin:0 0 10px;">
+          <button class="${scheduleMode ? 'btn-outline' : 'btn'}" style="flex:1;min-height:36px;font-size:12px;padding:4px 6px;" onclick="csSetScheduleMode(false)">默认生活状态模式</button>
+          <button class="${scheduleMode ? 'btn' : 'btn-outline'}" style="flex:1;min-height:36px;font-size:12px;padding:4px 6px;" onclick="csSetScheduleMode(true)">作息表模式</button>
+        </div>
+        ${scheduleMode ? '' : `<div class="cs-row cs-row-switch">
           <span class="cs-label">自动切换</span>
           <span class="cs-value">
             <div class="switch ${autoMode?'on':''}" onclick="csToggleStatusAuto()"></div>
           </span>
-        </div>
-        <div class="cs-row cs-row-switch">
-          <span class="cs-label">自定义作息表</span>
-          <span class="cs-value">
-            <div class="switch ${c.customSchedule && c.customSchedule.enabled ? 'on' : ''}" onclick="csToggleCustomSchedule()"></div>
-          </span>
-        </div>
+        </div>`}
         <div class="cs-row">
           <span class="cs-label">作息安排</span>
           <span class="cs-value" style="text-align:right;">
             <button class="btn-outline btn" style="min-height:34px;padding:6px 14px;" onclick="openScheduleEditor()">${(c.customSchedule && c.customSchedule.rows || []).length} 段 · 编辑</button>
           </span>
         </div>
-        <div class="cs-hint">开启自定义作息表后，按设定时间段与概率接管状态切换；关闭时沿用「自动切换」或手动设定的状态。两种模式的回复逻辑不变。</div>
+        <div class="cs-hint">两种模式互斥：默认生活状态模式下按「自动切换」或手动设定运行；作息表模式只按作息表的时间段与概率运行，不再叠加默认模式。字卡与表情包回复逻辑保持不变。</div>
         ${statusRows || '<div style="padding:20px 0;text-align:center;color:var(--text-secondary);">还没有状态，点击下方按钮添加</div>'}
         <button class="btn btn-ghost" style="width:100%;margin-top:10px;" onclick="csAddStatus()">＋ 添加状态</button>
         <div id="cs-status-help" class="status-help hide">
@@ -676,12 +678,14 @@ export async function csSaveStickerReplyRate() {
   if (el) el.value = String(v);
   csStickerReplyInput(el);
 }
-// 自定义作息表：开关 + 编辑
-export async function csToggleCustomSchedule() {
+// 状态模式：默认生活状态模式 / 作息表模式（互斥）
+export async function csSetScheduleMode(enabled) {
   const c = await getContact(state.currentContactSettingId); if (!c) return;
   c.customSchedule = c.customSchedule || { enabled: false, rows: [] };
-  c.customSchedule.enabled = !c.customSchedule.enabled;
-  if (c.customSchedule.enabled) {
+  const on = !!enabled;
+  if (!!c.customSchedule.enabled === on) return;
+  c.customSchedule.enabled = on;
+  if (on) {
     // 进入作息表模式时从当前状态开始，下一次由作息表事件接管
     c.customSchedule.activeRowId = '';
     c.customSchedule.prevStatusId = '';
@@ -697,7 +701,7 @@ export async function csToggleCustomSchedule() {
   await saveContact(c);
   renderContactSetting(state.currentContactSettingId);
   runCatchUp().catch(() => {});
-  toast(c.customSchedule.enabled ? '已开启自定义作息表' : '已关闭自定义作息表');
+  toast(on ? '已切换到作息表模式' : '已切换到默认生活状态模式');
 }
 let _schedulePool = [];
 function scheduleRowHtml(row, pool) {

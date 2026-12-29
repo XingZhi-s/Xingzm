@@ -1232,10 +1232,12 @@ a { text-decoration:none; color:inherit; }
 .bubble-preview .msg-avatar { width:28px; height:28px; min-width:28px; min-height:28px; }
 .bubble-preview .msg-bubble { font-size:13px; max-width:100%; min-width:0; padding:8px 12px; }
 
-.chat-input { border-top:1px solid var(--border-color); padding:8px 10px; background:var(--card-bg); display:flex; align-items:flex-end; gap:4px; }
-/* A25：按钮视觉 34px、热区 36px（padding 补足），间距 4px；输入框吃满剩余宽度 */
-.chat-input-btn { width:36px; height:36px; min-width:36px; min-height:36px; padding:1px; background-clip:content-box; border-radius:50%; font-size:20px; flex-shrink:0; }
+.chat-input { border-top:1px solid var(--border-color); padding:8px 6px; background:var(--card-bg); display:flex; align-items:flex-end; gap:0; }
+/* A25：按钮视觉 34px，左侧按钮间距压缩为 0，新增「说话」按钮后输入框宽度保持不变 */
+.chat-input-btn { width:34px; height:34px; min-width:34px; min-height:34px; padding:0; background-clip:content-box; border-radius:50%; font-size:20px; flex-shrink:0; }
 .chat-input-btn .i { width:18px; height:18px; }
+/* 说话按钮：紧贴输入框左侧，压缩左侧按钮间距以保持输入框宽度 */
+.chat-speak-btn { width:28px; min-width:28px; border-radius:10px; font-size:11px; font-weight:600; line-height:1; letter-spacing:-0.5px; color:var(--theme-color); background:var(--theme-light); display:flex; align-items:center; justify-content:center; }
 .chat-input-box { flex:1; min-width:0; background:#f3f4f6; border-radius:20px; padding:9px 14px; font-size:14px; min-height:36px; max-height:120px; overflow-y:auto; resize:none; line-height:1.4; }
 /* 输入框上方引用条 */
 .quote-bar { display:flex; align-items:center; gap:8px; background:#f3f6fc; border-left:3px solid var(--theme-color); border-radius:8px; padding:7px 10px; margin:6px 10px 0; font-size:12px; color:var(--text-secondary); }
@@ -2755,25 +2757,29 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
           <div class="notice-card">
             <div class="notice-head">
               <span class="notice-badge"><svg class="i"><use href="#icon-bell"/></svg></span>
-              <span class="notice-title">站点公告</span>
+              <span class="notice-title">更新公告</span>
             </div>
-            <div class="notice-date">更新于 2026-11-13</div>
-            <p class="notice-p">欢迎来到「星之门」。这里是一处只属于你的安静角落，可以记录心情、写下随记、收藏故事，也可以和重要的人慢慢说话。</p>
-            <div class="notice-sub">内容说明</div>
-            <p class="notice-p">本站所有内容仅供娱乐与自我表达使用，不含任何封建迷信内容，也不构成任何形式的建议或引导。请理性看待站内的随机结果与文本演绎。</p>
-            <div class="notice-sub">数据与隐私</div>
+            <div class="notice-date">更新于 2026-12-29</div>
+            <p class="notice-p">本次更新修复了近期反馈的问题，并整理了最近几轮已经完成的功能改动。以下均为已上线内容。</p>
+            <div class="notice-sub">本次修复</div>
             <ul class="notice-list">
-              <li>本站完全离线运行，不上传、不收集任何个人数据。</li>
-              <li>全部资料保存在当前浏览器的 IndexedDB 中。</li>
-              <li>清理浏览器数据或更换设备前，请先导出备份。</li>
+              <li>自定义字体修复：字体名可带引号输入，设置后会真正作用到全站标题、按钮、列表、输入框等元素；未设置时保持默认字体。</li>
+              <li>状态模式调整：联系人状态改为「默认生活状态模式」与「作息表模式」两个互斥选项；启用作息表模式后不再叠加默认模式，停用即回到默认模式。</li>
+              <li>聊天新增「说话」按钮：点击后无需先发消息，即可按对方当前状态概率触发回复；未命中时不再弹出任何提示。</li>
+              <li>进站声明更新：替换为最新的娱乐用途、离线与隐私说明。</li>
             </ul>
-            <div class="notice-sub">使用提醒</div>
+            <div class="notice-sub">近期已完成</div>
             <ul class="notice-list">
-              <li>请合理安排使用时间，保持清醒与自洽。</li>
-              <li>文中人物与情节均为虚构，如有雷同纯属巧合。</li>
-              <li>本站不提供任何现实预测、医疗或法律意见。</li>
+              <li>新增群聊：可从已有联系人建群，群员可单独设置群昵称与群头像，我发言后由 1–3 位群员按各自逻辑随机接话。</li>
+              <li>写信新增草稿箱：未写完退出会自动保存，可查看、续写、删除，发出后自动移除。</li>
+              <li>引用消息支持用表情包回复，我和联系人都可以。</li>
+              <li>新增发送消息音效：可开关、可上传自定义音效、可随机播放列表，默认使用程序合成提示音。</li>
+              <li>新增全量导入/导出与重置所有数据，原有的分模块导出导入继续保留。</li>
+              <li>联系人设置中的概率项统一改为滑块；字卡与表情包的回复占比可调。</li>
+              <li>移除锁屏密码功能；移除美化中的图标美化和主按钮美化，主题色仍全站联动。</li>
+              <li>手机桌面第三页的重复伪应用入口已清空；待办左侧图片外框已去掉；日常页顶部说明文字已删除。</li>
             </ul>
-            <p class="notice-p" style="margin-top:14px;">愿你在星门之后，找到属于自己的那束光。</p>
+            <p class="notice-p" style="margin-top:14px;">感谢反馈，后续会继续按实际使用体验做小步修正。</p>
             <div class="notice-sign">星之门 · 站点维护</div>
           </div>
         </div>
@@ -2845,6 +2851,7 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
                 <svg class="i"><use href="#icon-smile"/></svg>
               </button>
               <input type="file" accept="image/*" id="chat-img-file" class="hide" onchange="sendImageMessage(this)">
+              <button class="chat-input-btn chat-speak-btn" id="chat-speak-btn" title="说话（直接触发对方回复）" onclick="speakForMe()">说话</button>
               <textarea class="chat-input-box" id="chat-input-box" placeholder="输入消息..." rows="1" onkeydown="onChatKeydown(event)" oninput="autoResize(this)"></textarea>
               <button class="chat-send-btn" title="发送" onclick="sendTextMessage()">
                 <svg class="i i-sm"><use href="#icon-send"/></svg>
@@ -3484,12 +3491,26 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
     <div class="entry-panel-card">
       <div class="entry-panel-title">进站声明</div>
       <div class="entry-panel-hint">请阅读以下内容后继续</div>
-      <div class="entry-statement-text">
-        <p>欢迎进入「星之门」。本站为个人离线使用的娱乐向静态站点，站内全部内容仅供娱乐、情绪记录与自我表达，<b>不含任何封建迷信内容</b>，也不构成任何现实预测、医疗、法律或投资建议。</p>
-        <p>站内的随机结果、文本演绎、人物与情节均为虚构，请勿据此做出任何现实决策。请理性使用，保持独立思考。</p>
-        <p>本站完全离线运行，不上传、不收集你的任何个人数据；所有资料仅保存在当前浏览器的本地 IndexedDB 中。清理浏览器数据或更换设备前，请先自行导出备份。</p>
-        <p>若你继续进入，即表示你已理解并接受以上说明。</p>
-      </div>
+      <div class="entry-statement-text" style="white-space:pre-wrap;">进站声明：
+
+此网站代码为ai辅助生成，如果介意请勿使用
+
+本站所有内容仅供娱乐使用，不含任何封建迷信内容，也不构成任何形式的建议或引导
+
+请理性看待站内的随机结果
+
+视频和电话功能为界面模拟效果：
+• 仅为视觉动画，不会真实拨打电话
+• 不会开启摄像头、麦克风，不涉及隐私
+
+数据与隐私
+本站完全离线运行，不上传、不收集任何个人数据
+全部资料保存在当前浏览器的 IndexedDB（本地储存） 中
+清理浏览器数据或更换设备前，请先导出备份
+
+使用提醒
+请合理安排使用时间，保持清醒与自洽
+本站不提供任何现实预测、医疗或法律意见</div>
       <input type="text" class="input entry-agree-input" id="entry-agree-input" placeholder="请手动输入：我已阅读" autocomplete="off" spellcheck="false">
       <div class="entry-error" id="entry-agree-error"></div>
       <button class="btn entry-btn" id="entry-agree-btn" disabled>进入站点</button>

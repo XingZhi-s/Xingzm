@@ -799,10 +799,24 @@ export function applyDIYVariables(thm) {
   let css = '';
   if (thm.bg_myBubble) css += `.msg-row.me   .msg-bubble { background:transparent url("${thm.bg_myBubble}") center/cover no-repeat; background-color:var(--my-bubble); color:#fff; }`;
   if (thm.bg_otBubble) css += `.msg-row.other .msg-bubble { background:transparent url("${thm.bg_otBubble}") center/cover no-repeat; background-color:var(--other-bubble); }`;
-  if (thm.customFont) {
-    const f = thm.customFont;
-    if (/^https?:|^data:font/.test(f)) css += `@font-face { font-family:'diy-font'; src:url("${f}"); } body, .app { font-family:'diy-font', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif !important; }`;
-    else css += `body, .app { font-family: "${f}", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif !important; }`;
+  if (thm.customFont && String(thm.customFont).trim()) {
+    const rawFont = String(thm.customFont).trim();
+    let family = '';
+    if (/^(https?:|data:|blob:)/i.test(rawFont)) {
+      css += `@font-face { font-family:'diy-font'; src:url("${rawFont}"); font-display:swap; }`;
+      family = `'diy-font'`;
+    } else {
+      // 允许用户输入带引号的字体名（含中文引号），统一去掉外层成对引号，避免生成 ""宋体"" 这类无效声明
+      let name = rawFont;
+      const quotePairs = [['"', '"'], ["'", "'"], ['“', '”'], ['‘', '’']];
+      for (const [open, close] of quotePairs) {
+        if (name.length > 1 && name.startsWith(open) && name.endsWith(close)) { name = name.slice(1, -1); break; }
+      }
+      name = name.trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      if (name) family = `"${name}"`;
+    }
+    // 作用到 html、body 及所有元素，标题/按钮/列表/输入框一并生效；未设置时不注入，保持默认字体
+    if (family) css += `html, body, body * { font-family: ${family}, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important; }`;
   }
   // 全局自定义 CSS 统一由 applyTheme() 注入到 <style id="user-css">，此处不再重复拼接
   // 气泡独立代码：支持纯属性（自动包到 .msg-row.x .msg-bubble{...}）或完整选择器代码

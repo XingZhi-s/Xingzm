@@ -931,6 +931,17 @@ export async function triggerReply(c, triggerMsg) {
   return appendReplyMessages(c, triggerMsg, pickReplyCount(c), triggerMsg.replyAt || now());
 }
 
+// 「说话」按钮：不发送我的消息，直接按对方当前状态概率触发一次回复；可能不回复
+export async function speakForMe() {
+  const cid = state.currentContactId;
+  if (!cid) return;
+  const c = await getContact(cid);
+  if (!c) return;
+  const rate = getCurrentReplyRate(c);
+  if (rate <= 0 || Math.random() * 100 >= rate) return;
+  await emitRoundReplies(cid, null, pickReplyCount(c));
+}
+
 // ============ 折叠菜单 ============
 export function toggleChatMenu(e) {
   if (e) e.stopPropagation();
