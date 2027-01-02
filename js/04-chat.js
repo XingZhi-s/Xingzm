@@ -931,15 +931,31 @@ export async function triggerReply(c, triggerMsg) {
   return appendReplyMessages(c, triggerMsg, pickReplyCount(c), triggerMsg.replyAt || now());
 }
 
-// 「说话」按钮：不发送我的消息，直接按对方当前状态概率触发一次回复；可能不回复
+// 「说话」按钮：不发送我的消息。
+// 1) 先读取对方当前状态，按该状态自身的回复概率掷骰，未命中不回；
+// 2) 命中后按「最快回复 ~ 最慢回复」延迟区间延迟再回复。
 export async function speakForMe() {
   const cid = state.currentContactId;
   if (!cid) return;
+  const speakKey = 'speak_' + cid;
+  if (state.chatTimers[speakKey]) return; // 已有一轮待回复，不重复叠加
   const c = await getContact(cid);
   if (!c) return;
   const rate = getCurrentReplyRate(c);
   if (rate <= 0 || Math.random() * 100 >= rate) return;
-  await emitRoundReplies(cid, null, pickReplyCount(c));
+  const fastSec = Math.max(1, parseInt(c.settings && c.settings.fastSec, 10) || 5);
+  const slowMin = Math.max(1, parseInt(c.settings && c.settings.slowMin, 10) || 3);
+  const maxSec = Math.max(fastSec, slowMin * 60);
+  const delaySec = maxSec > fastSec ? randInt(fastSec, maxSec) : fastSec;
+  state.chatTimers[speakKey] = setTimeout(() => {
+    delete state.chatTimers[speakKey];
+    const task = async () => {
+      const cc = await getContact(cid);
+      if (!cc) return;
+      await emitRoundReplies(cid, null, pickReplyCount(cc));
+    };
+    if (typeof window.__enqueueTask === 'function') window.__enqueueTask(task); else task();
+  }, delaySec * 1000);
 }
 
 // ============ 折叠菜单 ============

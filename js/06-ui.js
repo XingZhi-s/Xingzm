@@ -264,26 +264,15 @@ export async function renderContactSetting(id) {
     <div class="cs-section">
       <div class="section-title"><svg class="i i-sm" style="margin-right:4px;"><use href="#icon-cog"/></svg> 生活状态</div>
       <div class="cs-card status-card">
-        <div class="cs-row">
-          <span class="cs-label">状态模式</span>
-        </div>
-        <div style="display:flex;gap:8px;margin:0 0 10px;">
-          <button class="${scheduleMode ? 'btn-outline' : 'btn'}" style="flex:1;min-height:36px;font-size:12px;padding:4px 6px;" onclick="csSetScheduleMode(false)">默认生活状态模式</button>
-          <button class="${scheduleMode ? 'btn' : 'btn-outline'}" style="flex:1;min-height:36px;font-size:12px;padding:4px 6px;" onclick="csSetScheduleMode(true)">作息表模式</button>
-        </div>
-        ${scheduleMode ? '' : `<div class="cs-row cs-row-switch">
-          <span class="cs-label">自动切换</span>
+        <div class="cs-row cs-row-switch">
+          <span class="cs-label">默认生活状态模式</span>
           <span class="cs-value">
-            <div class="switch ${autoMode?'on':''}" onclick="csToggleStatusAuto()"></div>
-          </span>
-        </div>`}
-        <div class="cs-row">
-          <span class="cs-label">作息安排</span>
-          <span class="cs-value" style="text-align:right;">
-            <button class="btn-outline btn" style="min-height:34px;padding:6px 14px;" onclick="openScheduleEditor()">${(c.customSchedule && c.customSchedule.rows || []).length} 段 · 编辑</button>
+            <div class="switch ${(autoMode && !scheduleMode)?'on':''}" onclick="csToggleStatusAuto()"></div>
           </span>
         </div>
-        <div class="cs-hint">两种模式互斥：默认生活状态模式下按「自动切换」或手动设定运行；作息表模式只按作息表的时间段与概率运行，不再叠加默认模式。字卡与表情包回复逻辑保持不变。</div>
+        <div class="cs-hint">${scheduleMode
+          ? '当前由「作息表模式」接管：按作息表的时间段与概率运行，默认生活状态模式暂不生效。可在下方「作息表」里停用。'
+          : '默认生活状态模式下按「自动切换」或手动设定运行；启用「作息表模式」后不再叠加默认模式。'}</div>
         ${statusRows || '<div style="padding:20px 0;text-align:center;color:var(--text-secondary);">还没有状态，点击下方按钮添加</div>'}
         <button class="btn btn-ghost" style="width:100%;margin-top:10px;" onclick="csAddStatus()">＋ 添加状态</button>
         <div id="cs-status-help" class="status-help hide">
@@ -293,6 +282,19 @@ export async function renderContactSetting(id) {
         </div>
         <button class="status-help-btn status-help-corner" onclick="toggleStatusHelp()" title="状态说明">?</button>
         <div class="cs-hint status-hint">每 2~8 小时随机切换</div>
+      </div>
+    </div>
+
+    <div class="cs-section">
+      <div class="section-title"><svg class="i i-sm" style="margin-right:4px;"><use href="#icon-calendar"/></svg> 作息表</div>
+      <div class="cs-card">
+        <div class="cs-row cs-row-link" onclick="openContactSchedule()">
+          <span class="cs-label">作息表模式</span>
+          <span class="cs-value">${scheduleMode
+            ? `已启用 · ${(c.customSchedule && c.customSchedule.rows || []).length} 段`
+            : `未启用 · ${(c.customSchedule && c.customSchedule.rows || []).length} 段`}<svg class="i i-sm"><use href="#icon-chevron-right"/></svg></span>
+        </div>
+        <div class="cs-hint">独立页面设置作息时间段与出现概率；启用作息表模式后与默认生活状态模式互斥，只按作息表运行。字卡与表情包回复逻辑保持不变。</div>
       </div>
     </div>
 
@@ -699,9 +701,13 @@ export async function csSetScheduleMode(enabled) {
     c.nextStatusChangeAt = c.nextStatusAt;
   }
   await saveContact(c);
-  renderContactSetting(state.currentContactSettingId);
+  if ($('page-contact-schedule') && $('page-contact-schedule').classList.contains('active')) {
+    renderContactSchedule();
+  } else {
+    renderContactSetting(state.currentContactSettingId);
+  }
   runCatchUp().catch(() => {});
-  toast(on ? '已切换到作息表模式' : '已切换到默认生活状态模式');
+  toast(on ? '已启用作息表模式' : '已停用作息表模式，回到默认生活状态模式');
 }
 let _schedulePool = [];
 function scheduleRowHtml(row, pool) {
@@ -723,38 +729,65 @@ function scheduleRowHtml(row, pool) {
     </div>
   </div>`;
 }
-export async function openScheduleEditor() {
+// ============ 作息表：从联系人设置独立进入的一页（与状态设置分开） ============
+export async function openContactSchedule() {
+  await renderContactSchedule();
+  openPage('page-contact-schedule');
+}
+export async function backFromContactSchedule() {
+  openPage('page-contact-setting');
+  renderContactSetting(state.currentContactSettingId);
+}
+export async function renderContactSchedule() {
   const c = await getContact(state.currentContactSettingId); if (!c) return;
+  const box = $('cs-schedule-content'); if (!box) return;
   const pool = await getStatusPool();
   _schedulePool = pool;
+  const on = !!(c.customSchedule && c.customSchedule.enabled);
   const rows = (c.customSchedule && c.customSchedule.rows) || [];
-  const body = `<div style="font-size:12px;color:var(--text-secondary);line-height:1.7;margin-bottom:10px;">每一段：先选状态，再填该状态对应的时间段（可精确到时分秒），最后填这个状态在该时段出现的概率。到达时间段起点时按概率决定是否进入该状态，未命中则维持原状态。</div>
-    <div id="sched-rows">${(rows.length ? rows : [{ statusId: pool[0] && pool[0].id, start: '09:00:00', end: '12:00:00', probability: 80 }]).map(r => scheduleRowHtml(r, pool)).join('')}</div>
-    <button type="button" class="btn-outline btn" style="width:100%;margin-top:4px;" onclick="addScheduleRow()">＋ 添加时间段</button>`;
-  showModal('自定义作息表', body, [
-    { label: '取消', cls: 'btn-outline', onClick: closeModal },
-    { label: '保存', cls: 'btn', onClick: async () => {
-      const list = [];
-      document.querySelectorAll('#sched-rows .sched-row').forEach(el => {
-        const statusId = el.querySelector('.sched-status').value;
-        const start = el.querySelector('.sched-start').value;
-        const end = el.querySelector('.sched-end').value;
-        const probability = parseInt(el.querySelector('.sched-prob').value, 10);
-        if (!statusId || !start || !end) return;
-        if (end <= start) return;
-        list.push({ id: uid(), statusId, start, end, probability: Number.isFinite(probability) ? Math.max(0, Math.min(100, probability)) : 80 });
-      });
-      if (!list.length) return toast('请至少完整填写一段有效的时间段');
-      const latest = await getContact(state.currentContactSettingId); if (!latest) return;
-      latest.customSchedule = latest.customSchedule || { enabled: false, rows: [] };
-      latest.customSchedule.rows = list;
-      await saveContact(latest);
-      closeModal();
-      renderContactSetting(state.currentContactSettingId);
-      runCatchUp().catch(() => {});
-      toast(`作息表已保存（${list.length} 段）`);
-    } }
-  ]);
+  box.innerHTML = `
+    <div class="cs-section">
+      <div class="section-title"><svg class="i i-sm" style="margin-right:4px;"><use href="#icon-calendar"/></svg> 作息表模式</div>
+      <div class="cs-card">
+        <div class="cs-row cs-row-switch">
+          <span class="cs-label">启用作息表模式</span>
+          <span class="cs-value">
+            <div class="switch ${on ? 'on' : ''}" onclick="csSetScheduleMode(${on ? 'false' : 'true'})"></div>
+          </span>
+        </div>
+        <div class="cs-hint">两种模式互斥：启用后只按作息表的时间段与概率运行，不再使用默认生活状态模式；停用即回到默认模式。</div>
+      </div>
+    </div>
+    <div class="cs-section">
+      <div class="section-title"><svg class="i i-sm" style="margin-right:4px;"><use href="#icon-cog"/></svg> 时间段</div>
+      <div class="cs-card">
+        <div class="cs-hint" style="margin-top:0;">每一段：先选状态，再填该状态对应的时间段（可精确到时分秒），最后填这个状态在该时段出现的概率。到达时间段起点时按概率决定是否进入该状态，未命中则维持原状态。</div>
+        <div id="sched-rows">${(rows.length ? rows : [{ statusId: pool[0] && pool[0].id, start: '09:00:00', end: '12:00:00', probability: 80 }]).map(r => scheduleRowHtml(r, pool)).join('')}</div>
+        <button type="button" class="btn-outline btn" style="width:100%;margin-top:4px;" onclick="addScheduleRow()">＋ 添加时间段</button>
+        <button type="button" class="btn" style="width:100%;margin-top:10px;" onclick="saveContactSchedule()"><svg class="i i-sm" style="margin-right:4px;stroke:#fff;"><use href="#icon-check"/></svg> 保存作息表</button>
+      </div>
+    </div>`;
+}
+export function openScheduleEditor() { return openContactSchedule(); }
+export async function saveContactSchedule() {
+  const list = [];
+  document.querySelectorAll('#sched-rows .sched-row').forEach(el => {
+    const statusId = el.querySelector('.sched-status').value;
+    const start = el.querySelector('.sched-start').value;
+    const end = el.querySelector('.sched-end').value;
+    const probability = parseInt(el.querySelector('.sched-prob').value, 10);
+    if (!statusId || !start || !end) return;
+    if (end <= start) return;
+    list.push({ id: uid(), statusId, start, end, probability: Number.isFinite(probability) ? Math.max(0, Math.min(100, probability)) : 80 });
+  });
+  if (!list.length) return toast('请至少完整填写一段有效的时间段');
+  const latest = await getContact(state.currentContactSettingId); if (!latest) return;
+  latest.customSchedule = latest.customSchedule || { enabled: false, rows: [] };
+  latest.customSchedule.rows = list;
+  await saveContact(latest);
+  renderContactSchedule();
+  runCatchUp().catch(() => {});
+  toast(`作息表已保存（${list.length} 段）`);
 }
 export function addScheduleRow() {
   const box = $('sched-rows');

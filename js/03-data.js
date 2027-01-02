@@ -22,15 +22,64 @@ export async function getMe() {
 }
 export async function saveMe(m) { m.k = 'profile'; await dbPut('me', m); }
 
-export async function getTheme() {
+// ============ 美化设置：手机端 / 电脑端各存一份 ============
+// 主题色、气泡、字体、字号等美化项按端隔离：改一端不影响另一端。
+// 存储结构：theme.dev = { mobile: {...}, pc: {...} }；某端没改过的项回落到顶层旧值。
+export const THEME_DEVICE_KEYS = [
+  'themeColor', 'pageBg', 'frameBg', 'contentBg', 'bg_myBubble', 'bg_otBubble',
+  'customFont', 'customCSS', 'customMyBubbleCSS', 'customOtBubbleCSS', 'fontSize'
+];
+export function currentThemeDevice() {
+  return (window.matchMedia && window.matchMedia('(min-width: 900px)').matches) ? 'pc' : 'mobile';
+}
+let _themeRaw = null;
+export function getThemeRaw() { return _themeRaw; }
+// 按端解析生效值（不修改原始记录）
+export function resolveTheme(raw, device) {
+  const base = raw || {};
+  const out = {};
+  for (const k of Object.keys(base)) if (k !== 'dev') out[k] = base[k];
+  const scoped = (base.dev && base.dev[device]) || null;
+  if (scoped) for (const k of THEME_DEVICE_KEYS) if (scoped[k] !== undefined) out[k] = scoped[k];
+  return out;
+}
+export async function getTheme(device) {
   let t = await dbGet('me', 'theme');
   if (!t) {
     t = { k:'theme', themeColor:'#6b8aff', background:{type:'color', value:'#f5f6fa'}, customCSS:'' };
     await dbPut('me', t);
   }
-  return t;
+  _themeRaw = t;
+  const dev = (device === 'pc' || device === 'mobile') ? device : currentThemeDevice();
+  const out = resolveTheme(t, dev);
+  out.__device = dev;
+  return out;
 }
-export async function saveTheme(t) { t.k = 'theme'; await dbPut('me', t); applyTheme(t); }
+export async function saveTheme(t) {
+  const device = (t && (t.__device === 'pc' || t.__device === 'mobile')) ? t.__device : currentThemeDevice();
+  const stored = _themeRaw || (await dbGet('me', 'theme')) || { k: 'theme' };
+  const out = {};
+  for (const k of Object.keys(t || {})) if (k !== '__device' && k !== 'dev') out[k] = t[k];
+  // 只写入当前编辑端的一份；顶层保留原标题值，避免污染另一端
+  const devMap = Object.assign({}, stored.dev || {});
+  const scoped = Object.assign({}, devMap[device] || {});
+  for (const k of THEME_DEVICE_KEYS) {
+    const v = out[k];
+    if (v === undefined || v === null || v === '') delete scoped[k];
+    else scoped[k] = v;
+    if (stored[k] !== undefined) out[k] = stored[k];
+    else delete out[k];
+  }
+  devMap[device] = scoped;
+  out.dev = devMap;
+  out.k = 'theme';
+  _themeRaw = out;
+  await dbPut('me', out);
+  // 界面始终按当前端生效值应用（编辑另一端时不改变本端显示）
+  const viewThm = resolveTheme(out, currentThemeDevice());
+  applyTheme(viewThm);
+  return viewThm;
+}
 
 // ============ 联系人读写 ============
 export async function getAllContacts() { return await dbAll('contacts'); }
@@ -433,9 +482,51 @@ export async function renderContacts(search='') {
       ${mc}
     </div>`;
   };
-  const html = filtered.length ? filtered.map(renderCard).join('') : `<div class="empty">还没有联系人，点击右上角"+"新建</div>`;
+  // 群聊与普通联系人混合在同一列表里展示，按最后一条消息时间统一排序
+  let groups = [];
+  try {
+    if (typeof window.__loadGroupsForList === 'function') groups = await window.__loadGroupsForList();
+  } catch (e) { groups = []; }
+  if (q) groups = (groups || []).filter(g => String(g.name || '群聊').toLowerCase().includes(q));
+  const groupEntries = (groups || []).map(g => {
+    const msgs = g.messages || [];
+    const last = msgs.length ? msgs[msgs.length - 1] : null;
+    let who = '';
+    if (last) {
+      if (last.from === 'me') who = '我：';
+      else {
+        const m = (g.members || []).find(x => x.contactId === last.contactId);
+        const c = m ? list.find(x => x.id === m.contactId) : null;
+        who = ((m && (m.nickname || '').trim()) || (c ? c.name : '群员')) + '：';
+      }
+    }
+    let preview = '';
+    if (last) {
+      preview = last.type === 'sticker' ? '[表情包]' : last.type === 'image' ? '[图片]' : String(last.content || '').replace(/\s+/g, ' ').trim();
+    }
+    const unread = g.unread ? `<span class="badge" style="margin-left:4px;"></span>` : '';
+    return {
+      at: last ? (last.time || 0) : (g.createdAt || 0),
+      html: `<div class="contact-card" onclick="openGroupChat('${escapeHtml(g.id)}')">
+        <div class="avatar" style="display:flex;align-items:center;justify-content:center;background:var(--theme-light);color:var(--theme-color);"><svg class="i"><use href="#icon-group"/></svg></div>
+        <div class="contact-card-info">
+          <div class="contact-card-name">${escapeHtml(g.name || '群聊')}${unread}</div>
+          <div class="contact-card-status"><span class="status-dot" style="background:var(--theme-color);"></span>群聊 · ${(g.members || []).length} 人</div>
+          <div class="contact-card-preview ellipsis">${escapeHtml(preview ? who + preview : '还没有消息，点击进入群聊')}</div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div class="contact-card-time">${last ? formatTime(last.time) : ''}</div>
+        </div>
+      </div>`
+    };
+  });
+  const entries = filtered.map(c => ({
+    at: c.messages && c.messages.length ? (c.messages[c.messages.length - 1].time || 0) : 0,
+    html: renderCard(c)
+  })).concat(groupEntries).sort((a, b) => b.at - a.at);
+  const html = entries.length ? entries.map(e => e.html).join('') : `<div class="empty">还没有联系人，点击右上角"+"新建</div>`;
   const mc = $('mobile-contacts'); if (mc) mc.innerHTML = html;
-  const sc = $('sidebar-contacts'); if (sc) sc.innerHTML = filtered.length ? filtered.map(renderCard).join('') : `<div class="empty" style="font-size:13px;">暂无联系人</div>`;
+  const sc = $('sidebar-contacts'); if (sc) sc.innerHTML = entries.length ? entries.map(e => e.html).join('') : `<div class="empty" style="font-size:13px;">暂无联系人</div>`;
 }
 export function getNearestAnniversary(list) {
   if (!list || !list.length) return null;

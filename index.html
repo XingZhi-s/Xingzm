@@ -873,7 +873,7 @@ a { text-decoration:none; color:inherit; }
 @media (max-width: 899px) {
   /* 手机端聊天/写信/me/设置/美化等页面不写死浅蓝渐变，改为半透明主题色叠加层：
      既继承全局背景（聊天背景由 applyChatBg 行内 !important 独占），又让换主题色时这些页面可见跟随 */
-  #page-chat, #page-me, #page-letter, #page-setting, #page-contact-setting, #page-card-lib, #page-sticker-lib, #page-diy, #page-chat-search, #page-music, #page-wallet, #page-wallet-ledger, #page-contact-wallet {
+  #page-chat, #page-me, #page-letter, #page-setting, #page-contact-setting, #page-contact-schedule, #page-card-lib, #page-sticker-lib, #page-diy, #page-chat-search, #page-music, #page-wallet, #page-wallet-ledger, #page-contact-wallet {
     background: var(--theme-bg-light);
   }
   /* 设置页“网站美化”区块仅电脑端显示 */
@@ -1236,8 +1236,9 @@ a { text-decoration:none; color:inherit; }
 /* A25：按钮视觉 34px，左侧按钮间距压缩为 0，新增「说话」按钮后输入框宽度保持不变 */
 .chat-input-btn { width:34px; height:34px; min-width:34px; min-height:34px; padding:0; background-clip:content-box; border-radius:50%; font-size:20px; flex-shrink:0; }
 .chat-input-btn .i { width:18px; height:18px; }
-/* 说话按钮：紧贴输入框左侧，压缩左侧按钮间距以保持输入框宽度 */
-.chat-speak-btn { width:28px; min-width:28px; border-radius:10px; font-size:11px; font-weight:600; line-height:1; letter-spacing:-0.5px; color:var(--theme-color); background:var(--theme-light); display:flex; align-items:center; justify-content:center; }
+/* 说话按钮：紧贴输入框左侧，压缩左侧按钮间距以保持输入框宽度；手写几何图标，不用文字 */
+.chat-speak-btn { width:28px; min-width:28px; border-radius:10px; color:var(--theme-color); background:var(--theme-light); display:flex; align-items:center; justify-content:center; }
+.chat-speak-btn .i { width:16px; height:16px; }
 .chat-input-box { flex:1; min-width:0; background:#f3f4f6; border-radius:20px; padding:9px 14px; font-size:14px; min-height:36px; max-height:120px; overflow-y:auto; resize:none; line-height:1.4; }
 /* 输入框上方引用条 */
 .quote-bar { display:flex; align-items:center; gap:8px; background:#f3f6fc; border-left:3px solid var(--theme-color); border-radius:8px; padding:7px 10px; margin:6px 10px 0; font-size:12px; color:var(--text-secondary); }
@@ -2271,7 +2272,7 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
         <button class="btn" onclick="createNewContact()" style="width:100%;">
           <svg class="i i-sm" style="margin-right:6px;"><use href="#icon-plus"/></svg>新建联系人
         </button>
-        <button class="btn btn-outline" onclick="openGroupsPage()" style="width:100%;margin-top:8px;">
+        <button class="btn btn-outline" onclick="createGroupDialog()" style="width:100%;margin-top:8px;">
           <svg class="i i-sm" style="margin-right:6px;"><use href="#icon-group"/></svg>群聊
         </button>
       </div>
@@ -2687,7 +2688,7 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
         <div class="top-bar between">
           <div class="top-bar-title">联系人</div>
           <div style="display:flex;gap:6px;">
-            <button class="top-bar-btn" onclick="openGroupsPage()" title="群聊">
+            <button class="top-bar-btn" onclick="createGroupDialog()" title="群聊（拉群）">
               <svg class="i"><use href="#icon-group"/></svg>
             </button>
             <button class="top-bar-btn" onclick="createNewContact()" title="新建联系人">
@@ -2738,7 +2739,7 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
         <div class="top-bar">
           <button class="chat-header-back" onclick="closeDiyPage()"><svg class="i"><use href="#icon-back"/></svg></button>
           <div class="top-bar-title grow">美化设置</div>
-          <div class="diy-mode-switch" role="tablist" title="切换美化模式">
+          <div class="diy-mode-switch" role="tablist" title="切换美化模式（手机端与电脑端各存一份）">
             <button class="dm-btn" data-m="pc" onclick="setDiyMode('pc')">电脑</button>
             <button class="dm-btn" data-m="mobile" onclick="setDiyMode('mobile')">手机</button>
           </div>
@@ -2851,7 +2852,9 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
                 <svg class="i"><use href="#icon-smile"/></svg>
               </button>
               <input type="file" accept="image/*" id="chat-img-file" class="hide" onchange="sendImageMessage(this)">
-              <button class="chat-input-btn chat-speak-btn" id="chat-speak-btn" title="说话（直接触发对方回复）" onclick="speakForMe()">说话</button>
+              <button class="chat-input-btn chat-speak-btn" id="chat-speak-btn" title="说话（按对方当前状态概率与回复延迟触发）" onclick="speakForMe()">
+                <svg class="i"><use href="#icon-chat"/></svg>
+              </button>
               <textarea class="chat-input-box" id="chat-input-box" placeholder="输入消息..." rows="1" onkeydown="onChatKeydown(event)" oninput="autoResize(this)"></textarea>
               <button class="chat-send-btn" title="发送" onclick="sendTextMessage()">
                 <svg class="i i-sm"><use href="#icon-send"/></svg>
@@ -3211,6 +3214,16 @@ input[type=color] { width:44px; height:44px; border:2px solid var(--border-color
           <div class="top-bar-title grow">联系人设置</div>
         </div>
         <div style="padding:16px;" id="cs-content"></div>
+      </div>
+
+      <!-- ========== 联系人 · 作息表（独立入口 / 独立页面，与状态设置分开） ========== -->
+      <div class="page" id="page-contact-schedule">
+        <div class="top-bar">
+          <button class="chat-header-back" onclick="backFromContactSchedule()"><svg class="i"><use href="#icon-back"/></svg></button>
+          <div class="top-bar-title grow">作息表</div>
+          <button class="top-bar-btn" onclick="saveContactSchedule()" title="保存作息表"><svg class="i"><use href="#icon-check"/></svg></button>
+        </div>
+        <div style="padding:16px;" id="cs-schedule-content"></div>
       </div>
 
       <!-- ========== 独立聊天记录查询页 ========== -->

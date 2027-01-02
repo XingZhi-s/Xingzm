@@ -4,7 +4,7 @@ import { $, addSendSounds, closeModal, dbAll, dbDel, dbGet, dbPut, deleteSendSou
 import { applyNickname, applyTheme, backFromApp, backFromChat, createNewContact, exitChatMode, getAllContacts, getCurrentReplyRate, getStatusCategories, getStatusPool, getTheme, normalizeContactStatus, openChat, openContactSettingsFromChatDirect, openPage, recordStatusWindow, renderContacts, renderMeBrief, saveContact } from './03-data.js';
 import { addAnni, addChoiceOpt, appendReplyMessages, autoResize, cascadeReadFromMe, clearQuoteReply, closeImgPreview, delAnni, deleteMsg, editAnni, getStickerReplyRate, jumpToMsg, onChatKeydown, openAnniversary, openChoice, pickQuoteId, pickReplyCount, previewImg, processChoiceQuestions, quoteReply, renderChatIncremental, renderChatMessages, replyCountRange, sendImageMessage, sendTextMessage, speakForMe, toggleChatMenu, triggerReply } from './04-chat.js';
 import { answerIncoming, backLetterDetail, backLetterList, composeLetterToCurrent, deleteCurrentLetter, deleteLetterDraft, ensureLetterDay, genLetterContent, makeCall, openLetterCompose, openLetterDetail, openLetterDrafts, openLetterInbox, persistCallState, pushMissedCall, rejectIncoming, renderLetterList, restoreCallState, saveLetterDraftNow, scheduleLetterDraftSave, sendLetter, showIncomingCall, toggleCallMic, toggleCallMinimize } from './05-call-letter.js';
-import { addCard, addLibStickers, addMyStickers, addScheduleRow, applyCustomColor, applyPresetBg, applyPresetColor, backFromCardLib, backFromChatSearch, backFromContactSetting, backFromStickerLib, createCardGroup, csAddStatus, csDeleteContact, csEditMyNickname, csEditName, csResetBg, csSaveCallRate, csSaveProactive, csSaveReply, csSaveStickerCollectRate, csSaveStickerReplyRate, csSearchChat, csSearchChatRender, csSearchJump, csSetBgPos, csSetSplit, csStickerCollectRateInput, csStickerReplyInput, csSetScheduleMode, csToggleIncomingCall, csToggleLetter, csToggleProactive, csToggleStatusAuto, csToggleStickerCollect, csUpdateAvatar, csUploadBg, deleteCard, deleteCardGroup, deleteLibSticker, deleteMySticker, deleteStatus, editCard, editCardGroup, editMyName, editStatus, filterCardLib, openBatchImport, openCardLib, openContactSetting, openContactSettingsList, openMyStickers, openScheduleEditor, openStickerLib, quickAddMyStickers, renderContactSetting, renderThemeUI, resetBg, saveCustomCSS, sendStickerAndClose, setBgPos, setStatusCurrent, switchStkTab, toggleStatusHelp, toggleStickerPanel, updateMyAvatar, uploadBg, closeStickerPanel } from './06-ui.js';
+import { addCard, addLibStickers, addMyStickers, addScheduleRow, applyCustomColor, applyPresetBg, applyPresetColor, backFromCardLib, backFromChatSearch, backFromContactSchedule, backFromContactSetting, backFromStickerLib, createCardGroup, csAddStatus, csDeleteContact, csEditMyNickname, csEditName, csResetBg, csSaveCallRate, csSaveProactive, csSaveReply, csSaveStickerCollectRate, csSaveStickerReplyRate, csSearchChat, csSearchChatRender, csSearchJump, csSetBgPos, csSetSplit, csStickerCollectRateInput, csStickerReplyInput, csSetScheduleMode, csToggleIncomingCall, csToggleLetter, csToggleProactive, csToggleStatusAuto, csToggleStickerCollect, csUpdateAvatar, csUploadBg, deleteCard, deleteCardGroup, deleteLibSticker, deleteMySticker, deleteStatus, editCard, editCardGroup, editMyName, editStatus, filterCardLib, openBatchImport, openCardLib, openContactSchedule, openContactSetting, openContactSettingsList, openMyStickers, openScheduleEditor, openStickerLib, quickAddMyStickers, renderContactSchedule, renderContactSetting, renderThemeUI, resetBg, saveContactSchedule, saveCustomCSS, sendStickerAndClose, setBgPos, setStatusCurrent, switchStkTab, toggleStatusHelp, toggleStickerPanel, updateMyAvatar, uploadBg, closeStickerPanel } from './06-ui.js';
 import { applyDIYVariables, checkTodoReminders, clearHomeDecos, closeDecoEditor, closeDIY, closeDiyPage, closeTodoPanel, deleteHomeDeco, deleteTodo, doExport, doImport, editHeadCardName, openDecoEditor, openDiyPage, openHomeStickerUploader, openTodoEditor, pickDIYImage, pickHeadAvatar, previewDIYFontSize, promptTodoAdd, renderHomeAvatar, resetHeadAvatar, saveDIYFontSize, renderStorageStats, renderTodos, resetDIYAll, resetDIYItem, resetDIYSection, saveHomeFreeText, setDIYColor, setDiyMode, setDIYText, setHeadCardMode, setHeadCardName, toggleExportAll, toggleTodo, uploadHomeBanner, applyCustomCSS, clearBubbleCSS, clearCustomCSS, resetHomeBg, saveBubbleCSS, uploadHomeBg, uploadHomeSquareImg } from './07-diy-todo.js';
 import { addInspiration, deleteInspiration, editInspiration, ensureDailyMoods, initInspirationModule, initMoodModule, inspClearSearch, inspSearch, moodNextMonth, moodPrevMonth, openInspirationPage, openLoveMoodDay, openLoveMoodPage, openMoodDay, openMoodPage, pickMoodEmoji, pickMoodRole, renderLoveMoodCalendar, renderMoodDrawer, saveInspirationEdit, saveMyMood, switchMoodRole, toggleMoodDrawer } from './09-mood.js';
 import { clearDivineHistory, copyDivineResult, deleteDivineHistory, divineBackStep, divineConfirmSpread, divinePickKind, divineRestart, divineToInspiration, drawDivine, dvImgError, flipDivineCard, initDivineModule, openDivineCardMeaning, openDivineHistory, openDivinePage, selectDivineSpread, sendDivineToChat, sendDivineToContact, setDivineDrawMode, startDivineDraw, switchDivineType, toggleDivineMeaning, viewDivineHistory } from './10-divine.js';
@@ -661,6 +661,20 @@ async function initApp() {
   });
   // DIY 变量应用
   applyDIYVariables(theme);
+  // 端切换（手机 ↔ 电脑）：美化设置按端各存一份，切到另一端时重新应用该端自己的设置
+  try {
+    const themeMq = window.matchMedia('(min-width: 900px)');
+    const onThemeDeviceChange = async () => {
+      try {
+        const thmNow = await getTheme();
+        applyTheme(thmNow);
+        applyDIYVariables(thmNow);
+        renderThemeUI(thmNow);
+      } catch (e) { console.warn('切换端应用美化失败：', e); }
+    };
+    if (themeMq.addEventListener) themeMq.addEventListener('change', onThemeDeviceChange);
+    else if (themeMq.addListener) themeMq.addListener(onThemeDeviceChange);
+  } catch (e) {}
   // 首页
   renderHomeAvatar();
   renderTodos();
@@ -916,6 +930,10 @@ window.csSaveStickerReplyRate = csSaveStickerReplyRate;
 window.csSetScheduleMode = csSetScheduleMode;
 window.openScheduleEditor = openScheduleEditor;
 window.addScheduleRow = addScheduleRow;
+window.openContactSchedule = openContactSchedule;
+window.renderContactSchedule = renderContactSchedule;
+window.backFromContactSchedule = backFromContactSchedule;
+window.saveContactSchedule = saveContactSchedule;
 window.openLetterDrafts = openLetterDrafts;
 window.deleteLetterDraft = deleteLetterDraft;
 window.scheduleLetterDraftSave = scheduleLetterDraftSave;

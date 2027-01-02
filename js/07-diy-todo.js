@@ -1,7 +1,7 @@
 ﻿// 依赖：06-ui.js
 import { DEFAULT_AVATAR, DIY_SECTIONS, state, uid } from './01-state.js';
 import { $, compressImage, confirmDialog, dbAll, dbPut, escapeAttr, escapeHtml, estimateSizeMB, hexWithAlpha, inputDialog, now, toast } from './02-core.js';
-import { backFromApp, createEmptyContact, getAllContacts, getMe, getTheme, openPage, renderContacts, renderMeBrief, saveContact, saveMe, saveTheme } from './03-data.js';
+import { backFromApp, createEmptyContact, currentThemeDevice, getAllContacts, getMe, getTheme, getThemeRaw, openPage, renderContacts, renderMeBrief, resolveTheme, saveContact, saveMe, saveTheme } from './03-data.js';
 
 /* ============ 手机首页：自主文本 + 装饰贴纸 ============ */
 export async function saveHomeFreeText(el) {
@@ -369,7 +369,7 @@ export async function openDIY(section) {
   const sec = DIY_SECTIONS[section];
   $('diy-title').textContent = sec.title;
   const body = $('diy-body');
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   let html = `<div style="font-size:13px;color:#8696b1;margin-bottom:14px;line-height:1.7;">${sec.desc}</div>`;
   for (const it of sec.items) html += diyItemHTML(it, thm);
   body.innerHTML = html;
@@ -395,7 +395,7 @@ export async function renderDiyPage() {
   document.querySelectorAll('#page-diy .dm-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.m === state.diyMode);
   });
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   const isMobile = state.diyMode === 'mobile';
   // 所有可配置项扁平索引（按 key 取用）
   const allItems = {};
@@ -409,7 +409,7 @@ export async function renderDiyPage() {
 
   // ===== 区块 1：主题颜色与全局背景 =====
   const secTheme = secBlock('一、主题颜色与全局背景',
-    '主题色全局生效（按钮、高亮文字等）；全局背景只作用于页面底层，不会覆盖单个联系人单独设置的聊天背景',
+    '主题色全局生效（按钮、高亮文字等）；全局背景只作用于页面底层，不会覆盖单个联系人单独设置的聊天背景。主题色、框底色与内容区底色按端各存一份：上方切换手机端 / 电脑端后分别设置，改一端不影响另一端',
     itemsHTML(['themeColor', 'pageBg', 'frameBg', 'contentBg']));
 
   // ===== 区块 2：手机桌面壁纸（仅手机端） =====
@@ -508,7 +508,7 @@ export async function renderDiyPage() {
   // ===== 区块 7：字体 / 字号 / 气泡皮肤（主题色已全局作用于按钮与图标） =====
   const fontPx = thm.fontSize || 14;
   const secIcons = secBlock('七、字体 / 字号 / 气泡皮肤',
-    '拖动滑块实时调整全局字号；自定义字体支持系统字体名或网络字体链接',
+    '拖动滑块实时调整全局字号；自定义字体支持系统字体名或网络字体链接。字体、字号与气泡样式按端各存一份，改一端不影响另一端',
     `<div class="diy-block">
       <div class="diy-block-title"><span>字体大小</span><span id="diy-font-size-label" style="font-size:12px;color:#9db0cc;">${fontPx}px</span></div>
       <input type="range" class="diy-range" min="12" max="20" step="1" value="${fontPx}" oninput="previewDIYFontSize(this.value)" onchange="saveDIYFontSize(this.value)">
@@ -583,7 +583,7 @@ export function renderHomeSquareImg(thm) {
 export async function saveBubbleCSS(side) {
   const isMe = side === 'me';
   const el = $(isMe ? 'diy-my-bubble-css' : 'diy-ot-bubble-css');
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   thm[isMe ? 'customMyBubbleCSS' : 'customOtBubbleCSS'] = el ? el.value.trim() : '';
   await saveTheme(thm);
   applyDIYVariables(thm);
@@ -592,7 +592,7 @@ export async function saveBubbleCSS(side) {
 }
 export async function clearBubbleCSS(side) {
   const isMe = side === 'me';
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   delete thm[isMe ? 'customMyBubbleCSS' : 'customOtBubbleCSS'];
   await saveTheme(thm);
   applyDIYVariables(thm);
@@ -603,14 +603,14 @@ export async function clearBubbleCSS(side) {
 /* ============ 全局自定义 CSS（theme.customCSS → <style id="user-css">） ============ */
 export async function applyCustomCSS() {
   const el = $('diy-global-css');
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   thm.customCSS = el ? el.value : '';
   await saveTheme(thm);
   applyDIYVariables(thm);
   toast('自定义CSS已应用');
 }
 export async function clearCustomCSS() {
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   delete thm.customCSS;
   await saveTheme(thm);
   applyDIYVariables(thm);
@@ -629,7 +629,7 @@ export async function clearHomeDecos() {
 }
 export async function resetDIYAll() {
   if (!await confirmDialog('重置全部美化设置？（背景/框/气泡/字体/装饰贴纸都会恢复默认）')) return;
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   for (const sec of Object.values(DIY_SECTIONS)) {
     for (const it of sec.items) { if (it.key !== 'themeColor') delete thm[it.key]; }
   }
@@ -643,7 +643,7 @@ export async function resetDIYAll() {
   toast('已全部重置');
 }
 export async function setDIYColor(key, color) {
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   thm[key] = color;
   await saveTheme(thm);
   applyDIYVariables(thm);
@@ -652,7 +652,7 @@ export async function setDIYColor(key, color) {
   refreshDiyUI();
 }
 export async function setDIYText(key, value) {
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   thm[key] = value || '';
   await saveTheme(thm);
   applyDIYVariables(thm);
@@ -666,7 +666,7 @@ export function pickDIYImage(key) {
   input.onchange = async () => {
     if (!input.files || !input.files[0] || !state.diyPickKey) return;
     const data = await compressImage(input.files[0], 1280, 0.9);
-    const thm = await getTheme();
+    const thm = await getTheme(state.diyMode);
     thm[state.diyPickKey] = data;
     await saveTheme(thm);
     applyDIYVariables(thm);
@@ -678,7 +678,7 @@ export function pickDIYImage(key) {
   input.click();
 }
 export async function resetDIYItem(key) {
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   delete thm[key];
   await saveTheme(thm);
   applyDIYVariables(thm);
@@ -690,7 +690,7 @@ export async function resetDIYItem(key) {
 export async function resetDIYSection() {
   if (!state.diyCurrentSection) return closeDIY();
   const sec = DIY_SECTIONS[state.diyCurrentSection];
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   for (const it of sec.items) delete thm[it.key];
   await saveTheme(thm);
   applyDIYVariables(thm);
@@ -738,7 +738,7 @@ export function previewDIYFontSize(val) {
 // 松手落库
 export async function saveDIYFontSize(val) {
   const n = Math.max(12, Math.min(20, parseInt(val, 10) || 14));
-  const thm = await getTheme();
+  const thm = await getTheme(state.diyMode);
   thm.fontSize = n;
   await saveTheme(thm);
   applyDIYVariables(thm);
@@ -747,7 +747,10 @@ export async function saveDIYFontSize(val) {
 
 // 应用 DIY 变量到 :root CSS 与 body 样式、图标替换
 export function applyDIYVariables(thm) {
-  thm = thm || defaultTheme();
+  thm = thm || getThemeRaw() || {};
+  // 编辑端与当前端不一致时，按当前端解析，保证界面显示的始终是本端设置
+  const viewDev = currentThemeDevice();
+  if (thm.__device && thm.__device !== viewDev) thm = resolveTheme(getThemeRaw(), viewDev);
   const root = document.documentElement;
   // 主题色
   root.style.setProperty('--theme-color', thm.themeColor || '#ff9ec6');
@@ -994,6 +997,7 @@ export async function doExport() {
     const contacts = await getAllContacts();
     const me = await getMe();
     const theme = await getTheme();
+    delete theme.__device; // 导出只带生效值，不携带端的内部标记
     const needChat = scopes.includes('chat');
     const needCards = scopes.includes('cards');
     const needStickers = scopes.includes('stickers');

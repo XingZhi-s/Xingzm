@@ -2,7 +2,7 @@
 // 群员在群内的昵称 / 头像单独保存在群数据中，不影响其联系人资料
 import { DEFAULT_AVATAR, state, uid } from './01-state.js';
 import { $, closeModal, compressImage, dbGet, dbPut, escapeHtml, formatTime, now, pick, playSendSound, randInt, showModal, toast } from './02-core.js';
-import { applyNickname, getAllContacts, getContact, getCurrentReplyRate, getMe, openPage } from './03-data.js';
+import { applyNickname, getAllContacts, getContact, getCurrentReplyRate, getMe, openPage, renderContacts } from './03-data.js';
 import { getStickerReplyRate, pickReplyCount } from './04-chat.js';
 
 const GROUPS_KEY = 'groups_v1';
@@ -11,6 +11,9 @@ async function loadGroups() {
   const rec = await dbGet('meta', GROUPS_KEY);
   return (rec && Array.isArray(rec.list)) ? rec.list : [];
 }
+// 供联系人列表混排展示：群聊与普通联系人显示在同一个列表里
+window.__loadGroupsForList = loadGroups;
+
 async function persistGroups(list) {
   await dbPut('meta', { k: GROUPS_KEY, list });
 }
@@ -119,6 +122,7 @@ export async function createGroupDialog() {
       await persistGroups(groups);
       closeModal();
       renderGroupsPage();
+      renderContacts();
       openGroupChat(g.id);
       toast('群聊已创建');
     } }
@@ -141,8 +145,10 @@ export async function openGroupChat(gid) {
 }
 export async function backFromGroupChat() {
   state.currentGroupId = null;
-  openPage('page-groups');
-  renderGroupsPage();
+  // 群聊与联系人同列表展示：手机端回联系人列表，电脑端回右侧聊天区
+  const isDesktop = window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
+  openPage(isDesktop ? 'page-chat' : 'page-love');
+  renderContacts();
 }
 export async function renderGroupChat(scrollBottom = false) {
   const box = $('group-chat-messages');
@@ -279,6 +285,8 @@ export async function processGroupPending(gid) {
     const page = $('page-group-chat');
     if (state.currentGroupId === gid && page && page.classList.contains('active')) await renderGroupChat(true);
     if (state.lastPage === 'page-groups') renderGroupsPage();
+    // 群里的新消息同步刷新联系人列表里的群消息预览
+    renderContacts();
   }
   // 还有未到点的回复：在最近一条到期时再处理一次，避免只能等周期检查
   if (nextAt) {

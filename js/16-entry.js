@@ -2,7 +2,9 @@
 // 进站动画 / 进站声明（纯本地，数据只存 IndexedDB）
 import { $, dbGet, dbPut } from './02-core.js';
 
-const NOTICE_KEY = 'entry_agreed_v1';
+// 进站声明已确认状态：键升级到 v2，旧版的「已阅读」记录不再生效，
+// 下次打开会重新弹出一次进站声明（重新确认后按新键记录）。
+const NOTICE_KEY = 'entry_agreed_v2';
 const AGREEMENT_WORD = '我已阅读';
 
 const delay = (ms) => new Promise(r => setTimeout(r, ms));
